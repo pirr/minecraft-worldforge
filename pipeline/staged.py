@@ -105,7 +105,12 @@ def handoff_broke(lint_before, i=None):
     """After a handoff to the structures agent: what it must fix itself - its own stage's check, and every lint line that
     was not there before the handoff (a block over an NPC, an arena hole...), except lines about steps not built yet."""
     f2 = own_structures(gate_structures(), i)
-    return f2 + [l for l in lint()[0] if norm(l) not in lint_before and (i is None or not_later(l, i)) and l not in f2]
+    # not regressions it can fix: flags and handlers later stages write, step texts, plan lines of other stages
+    # (2026-12-07 sadko r2: the story stage's three handoffs were spent on "nothing calls setFlag" and "text never says
+    # 'кнопку'" - lines that are new only because the structures agent added barriers and buttons the plan asks for)
+    NOT_ITS = r"nothing calls setFlag|has no HANDLERS|nothing starts|never says|formatted differently|pressing does nothing|estimated playing time"
+    return f2 + [l for l in lint()[0] if norm(l) not in lint_before and (i is None or not_later(l, i)) and l not in f2
+                 and not re.search(NOT_ITS, l) and not (l.startswith("FAIL plan") and not any(re.search(p, l) for p in STRUCT_PATS))]
 STORY_PATS = [r"plan npc", r"no story step|no talk step|no fight step|says mechanic", r"plan steps:", r"plan fight", r"plan riddle", r"SIDE has no", r"nobody has a bow"]
 def gate_story():
     # a manual fight is started by the code of its step (steps stage, mechanics.js wiring): not the story stage's job
