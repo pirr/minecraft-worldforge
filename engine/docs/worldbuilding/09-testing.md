@@ -84,7 +84,7 @@ A mechanic is tested only when **both** are true:
 | button, lever (`press` flips it), **plate handled by its event** | bring the bot near it, then `dbg.sh press <fixture id>`. The bot has no physics: standing on a plate does **not** press it |
 | anything with a time window, countdown or race | `play.sh walk` between the places (it waits the real walking time). A teleport hides a window that is too short for one player |
 | target block | `play.sh` `arrow <x> <y> <z>` (kills old arrows, drops one from 28 blocks up at the block centre) |
-| NPC talk | `mc.sh execute as TestBot run scriptevent <p>:npc <npc id>` (first button) |
+| NPC talk | `play.sh talk <npc id>` (first button): the bot must stand within 5 blocks of the NPC, as a player would - a talk from afar is a FAIL (players can't reach an NPC inside a closed house) |
 | talk step with choices | the same (first button), then `dbg.sh answer <npc> <n>` for the other buttons: test one wrong and the right one |
 | fight | `dbg.sh fight <id>` or walk in, `dbg.sh mobs`, `dbg.sh win` (07) |
 

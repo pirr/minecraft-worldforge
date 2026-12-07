@@ -625,8 +625,8 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     return { x0: pf.x, y0: pf.y, z0: pf.z, x1: pf.x + S3.x - 1, y1: pf.y + S3.y - 1, z1: pf.z + S3.z - 1 };
   });
   const inPrefab = (x, z) => prefabBoxes.find((b) => x >= b.x0 - 1 && x <= b.x1 + 1 && z >= b.z0 - 1 && z <= b.z1 + 1);
-  const walker3D = (li, open = false) => {
-    const g = gridOf(li, open), { vox, idx, Y0, NY, Ld } = g;
+  const walker3D = (li, open = false, okey = "") => {
+    const g = gridOf(li, open, okey), { vox, idx, Y0, NY, Ld } = g;
     const v = (x, y, z) => (x < Ld.x0 || x >= Ld.x1 || Math.abs(z) > geo.Z_HALF || y < Y0 || y >= Y0 + NY ? 1 : vox[idx(x, y, z)]);
     const free = (x, y, z) => { const t = v(x, y, z); return t === 0 || t === 2; };
     // in water a player swims: any water cell with water or air above is a spot (2026-12-06: underwater stages - divers reach the lake floor)
@@ -662,6 +662,40 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       return { seen };
     };
     return { stand, spots, flood3 };
+  };
+
+  // ── the story's order of flags (2026-12-07): which barriers are open when a step starts ──
+  // Steps in order; a step's flags are its flag and its choices' flags; the plan's twist flag comes right after the
+  // step it follows (PLAN.twist.afterStep). Checks below look at the world as players find it at a step, not with
+  // every barrier shut (2026-12-07 teremok: the arena's centre was inside a building that the twist had already felled).
+  const PLANJ = (() => { try { const pp = join(dirname(dirname(pack)), "PLAN.json"); return existsSync(pp) ? JSON.parse(readFileSync(pp, "utf8")) : null; } catch { return null; } })();
+  const flatSteps = CHAPTERS.flatMap((ch, ci) => ch.steps.map((s, si) => ({ s, ci, si })));
+  const flagsOfStep = (s) => {
+    const f = [s.flag, ...(s.choices ?? []).map((o) => o.flag)].filter(Boolean);
+    const tw = PLANJ?.twist, ts = tw?.flag && PLANJ.steps?.find((ps) => ps.id === tw.afterStep);
+    if (ts && f.includes(ts.flag)) f.push(tw.flag);
+    return f;
+  };
+  // a step's own barrier (s.barrier) opens once the step is passed: it is listed with the flags as "#<barrier id>"
+  const flagsBefore = (k) => new Set(flatSteps.slice(0, k).flatMap((x) => [...flagsOfStep(x.s), ...(x.s.barrier ? [`#${x.s.barrier}`] : [])]));
+  /** gridOf/walker3D `open`: as campaign.js wantClosed - an openFlag decides alone (closed is then ignored), a step
+   * barrier opens after its step, a gate (b.gate) stays shut, else b.closed; `shut` barriers are closed */
+  const barrierIds = new Map(Object.entries(barriers).map(([id, b]) => [b, id]));
+  const openWith = (flags, shut = []) => (b) => {
+    if (shut.includes(b)) return false;
+    if (b.openFlag) return flags.has(b.openFlag);
+    if (b.gate !== undefined) return false;
+    if (stepBarriersAll.has(barrierIds.get(b))) return flags.has(`#${barrierIds.get(b)}`);
+    return b.closed === false;
+  };
+  const stepBarriersAll = new Set(CHAPTERS.flatMap((c) => c.steps.map((st) => st.barrier).filter(Boolean)));
+  const standNear = (W3, x, z, y, r = 3) => {
+    for (let d = 0; d <= r; d++) for (let dx = -d; dx <= d; dx++) for (let dz = -d; dz <= d; dz++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== d) continue;
+      const ys = W3.spots(x + dx, z + dz, y).filter((yy) => Math.abs(yy - y) <= 3);
+      if (ys.length) return [x + dx, ys[0], z + dz];
+    }
+    return undefined;
   };
 
   const stepBarriers = new Set(CHAPTERS.flatMap((c) => c.steps.map((st) => st.barrier).filter(Boolean)));
@@ -754,7 +788,12 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     if (PLAN?.steps?.length && start0) {
       const order = [];
       PLAN.steps.forEach((ps) => { order.push([ps.flag]); if (PLAN.twist?.afterStep === ps.id && PLAN.twist.flag) order.at(-1).push(PLAN.twist.flag); });
-      const groupStep = (g) => PLAN.steps.findIndex((ps) => new RegExp(`HANDLERS\\s*\\.\\s*${g}\\b|^\\s*${g}\\s*[:(]`, "m").test(src[`step_${ps.id}.js`] ?? ""));
+      // the step whose step_<id>.js handles the group (an empty stub `group: () => {}` does not count: 2026-12-07 terem r3 had
+      // the stubs of two other steps in step_logs.js), else the step whose id or flag is the group's name
+      const groupStep = (g) => {
+        const i = PLAN.steps.findIndex((ps) => new RegExp(`HANDLERS\\s*\\.\\s*${g}\\b(?!\\s*=\\s*\\([^)]*\\)\\s*=>\\s*\\{\\s*\\})|^\\s*${g}\\s*(?::(?!\\s*\\([^)]*\\)\\s*=>\\s*\\{\\s*\\})|\\()`, "m").test(src[`step_${ps.id}.js`] ?? ""));
+        return i >= 0 ? i : PLAN.steps.findIndex((ps) => ps.id === g || ps.flag === g);
+      };
       for (const f of fixtures) {
         if (!/lever|_button|pressure_plate/.test(f.block ?? "")) continue;
         const si = groupStep(f.group);
@@ -768,8 +807,122 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
         const r = flood(g, st0, () => true, (x, z) => Math.max(Math.abs(x - f.x), Math.abs(z - f.z)) <= 2);
         if (!r.end) E(`structures.js fixture ${f.id}: players can't walk to it from the camp when step ${PLAN.steps[si].id} starts (barriers open then: ${[...before].join(", ") || "none"}) - it stands behind a wall or a closed barrier; the bot's teleport hides this. Put it on the players' side of what it opens`);
       }
+      // 2026-12-07 teremok: the last step said "press the stake" - the stake was a stone button on the ground and players
+      // did not see what to press. A step whose lever / button / plate players use says so in its text.
+      const WORD = [[/_button/, /кнопк/i, "кнопку"], [/lever/, /рычаг/i, "рычаг"], [/pressure_plate/, /плит/i, "плиту"]];
+      const said = new Set();
+      for (const f of fixtures) {
+        const w = WORD.find(([re]) => re.test(f.block ?? ""));
+        const si = w ? groupStep(f.group) : -1;
+        if (si < 0 || said.has(`${si}|${w[2]}`)) continue;
+        const ps = PLAN.steps[si];
+        const hit = flatSteps.find((x) => flagsOfStep(x.s).includes(ps.flag));
+        if (!hit) continue;
+        const npcLines = JSON.stringify(story.DIALOGUE?.[ps.npc] ?? story.TALK?.[ps.npc] ?? "");
+        if (w[1].test(`${hit.s.short ?? ""} ${hit.s.text ?? ""} ${npcLines}`)) continue;
+        said.add(`${si}|${w[2]}`);
+        E(`story.js step ${hit.ci}.${hit.si} (${hit.s.short}): players use ${f.id} (${bare(f.block)}) in this step, but its text never says "${w[2]}" - name what to press and where (e.g. "нажми каменную кнопку на земле у колышка"); a pretty name alone ("колышек") leaves players looking`);
+      }
     }
   } catch (e) { W(`fixture reach check skipped: ${e.message}`); }
+
+  // 2026-12-07 teremok: an NPC who gives a step can be walked up to from the camp in the world of that step. The
+  // world's frog asked her riddle from inside the terem, behind the fence the right answer opens; the bot's `talk` is
+  // a script event from anywhere, so the playthrough passed. 3D walk: NPCs stand in houses too.
+  try {
+    const camp = CAMPS?.[0]?.pos;
+    const told = new Set();
+    flatSteps.forEach(({ s, ci, si }, k) => {
+      const n = s.type === "talk" && NPCS[s.npc]?.pos;
+      if (!n || !camp) return;
+      const li = landAt(n.x);
+      if (li < 0 || landAt(camp.x) !== li) return;
+      const before = flagsBefore(k), key = `${s.npc}|${[...before].sort().join(",")}`;
+      if (told.has(key)) return;
+      told.add(key);
+      const W3 = walker3D(li, openWith(before), `talk-${key}`);
+      const start = standNear(W3, Math.floor(camp.x), Math.floor(camp.z), Math.floor(camp.y ?? geo.ground(camp.x, camp.z) + 1));
+      if (!start) return;
+      const nx = Math.floor(n.x), ny = Math.floor(n.y), nz = Math.floor(n.z);
+      const r3 = W3.flood3(start, (x, y, z) => Math.max(Math.abs(x - nx), Math.abs(z - nz)) <= 2 && Math.abs(y - ny) <= 2);
+      if (!r3.end) E(`story.js step ${ci}.${si} (${s.short}): players can't walk up to ${s.npc} at ${nx} ${ny} ${nz} from the camp when the step starts (barriers open then: ${[...before].join(", ") || "none"}) - an NPC who gives a step stands where players can come within 2 blocks: not inside a closed building or behind the barrier the step itself opens (NPCS.${s.npc}.pos)`);
+    });
+  } catch (e) { W(`npc reach check skipped: ${e.message}`); }
+
+  // 2026-12-07 teremok: opening a barrier leaves nothing hanging in the air. The twist (the terem falls) turned the
+  // walls into air and left the roof floating, its "rubble" one block above the ground. Built blocks that stood on
+  // something before a flag and stand on nothing after it (or appear in the air with it) fail. Solid = vox 1/3.
+  try {
+    const order = [...new Set(flatSteps.flatMap((x) => flagsOfStep(x.s)))];
+    for (const b of Object.values(barriers)) if (b.openFlag && !order.includes(b.openFlag)) order.push(b.openFlag);
+    const lands = new Set(Object.values(barriers).filter((b) => b.openFlag && b.boxes?.length).map((b) => landAt(b.boxes[0][0].x)).filter((li) => li >= 0));
+    // built blocks the walking map counts as air (lanterns, buttons, carpets, torches) still hold what is built on
+    // them: a lantern set into a post is no gap (blocks don't fall in Minecraft; this is about how it looks)
+    const links = new Map();
+    const linksOf = (g) => {
+      if (links.has(g.Ld)) return links.get(g.Ld);
+      const { idx, Y0, NY, Ld } = g, m = new Uint8Array(g.vox.length);
+      for (const r of rec) {
+        const id = bare(idOf(r.blk)), on = PASSABLE.test(id) && !/^(air|water|flowing_water)$/.test(id) ? 1 : 0;
+        for (let x = Math.max(Math.min(r.a.x, r.b.x), Ld.x0); x <= Math.min(Math.max(r.a.x, r.b.x), Ld.x1 - 1); x++)
+          for (let z = Math.max(Math.min(r.a.z, r.b.z), -geo.Z_HALF); z <= Math.min(Math.max(r.a.z, r.b.z), geo.Z_HALF); z++)
+            for (let y = Math.max(Math.min(r.a.y, r.b.y), Y0); y <= Math.min(Math.max(r.a.y, r.b.y), Y0 + NY - 1); y++) m[idx(x, y, z)] = on;
+      }
+      for (const f of fixtures) { // levers, buttons, targets: the engine sets them at runtime, they are not in rec
+        if (f.x >= Ld.x0 && f.x < Ld.x1 && Math.abs(f.z) <= geo.Z_HALF && f.y >= Y0 && f.y < Y0 + NY) m[idx(f.x, f.y, f.z)] = 1;
+      }
+      links.set(g.Ld, m);
+      return m;
+    };
+    // faces and edges hold (a lintel that touches its posts along an edge rests on them); corners alone do not
+    const NB18 = [];
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) for (const dz of [-1, 0, 1]) { const n = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); if (n === 1 || n === 2) NB18.push([dx, dy, dz]); }
+    const supported = (g) => {
+      const { vox, idx, Y0, NY, Ld } = g, D_ = 2 * geo.Z_HALF + 1, link = linksOf(g);
+      const solid = (v, j) => v === 1 || v === 3 || link[j] === 1;
+      const mark = new Uint8Array(vox.length), q = [];
+      for (let x = Ld.x0; x < Ld.x1; x++) for (let z = -geo.Z_HALF; z <= geo.Z_HALF; z++) { const i = idx(x, Y0, z); if (solid(vox[i], i)) { mark[i] = 1; q.push(i); } }
+      while (q.length) {
+        const i = q.pop(), y = i % NY, rest = (i - y) / NY, zi = rest % D_, xi = (rest - zi) / D_;
+        for (const [dx, dy, dz] of NB18) {
+          const nx = xi + dx, ny = y + dy, nz = zi + dz;
+          if (nx < 0 || nx >= Ld.x1 - Ld.x0 || ny < 0 || ny >= NY || nz < 0 || nz >= D_) continue;
+          const j = (nx * D_ + nz) * NY + ny;
+          if (!mark[j] && solid(vox[j], j)) { mark[j] = 1; q.push(j); }
+        }
+      }
+      return mark;
+    };
+    for (const li of lands) {
+      let prev = gridOf(li, openWith(new Set()), "float0"), prevSup = supported(prev);
+      for (let i = 0; i < order.length; i++) {
+        if (!Object.values(barriers).some((b) => b.openFlag === order[i] && b.boxes?.length && landAt(b.boxes[0][0].x) === li)) continue;
+        const g = gridOf(li, openWith(new Set(order.slice(0, i + 1))), `float${i + 1}`), sup = supported(g);
+        const { vox, Y0, NY, Ld } = g, D_ = 2 * geo.Z_HALF + 1, hang = [];
+        for (let j = 0; j < vox.length; j++) {
+          if (!(vox[j] === 1 || vox[j] === 3) || sup[j]) continue;
+          if ((prev.vox[j] === 1 || prev.vox[j] === 3) && !prevSup[j]) continue; // hung there before: not this flag's doing
+          const y = j % NY, rest = (j - y) / NY, zi = rest % D_;
+          hang.push([Ld.x0 + (rest - zi) / D_, Y0 + y, zi - geo.Z_HALF]);
+        }
+        if (hang.length >= 3) {
+          const bb = [0, 1, 2].map((a) => [Math.min(...hang.map((h) => h[a])), Math.max(...hang.map((h) => h[a]))]);
+          E(`structures.js: when flag "${order[i]}" opens its barriers, ${hang.length} built blocks hang in the air (x ${bb[0].join("..")}, y ${bb[1].join("..")}, z ${bb[2].join("..")}; e.g. ${hang[0].join(" ")}) - a roof or upper floor stays after its walls go, or rubble is put above the ground. Remove what stood on the walls with the same flag (barriers with openBlock: AIR) and put rubble on the ground (y = siteY)`);
+        }
+        prev = g; prevSup = sup;
+      }
+    }
+  } catch (e) { W(`floating blocks check skipped: ${e.message}`); }
+
+  // 2026-12-07 teremok: the riddle's right answer was green (§a), the wrong ones plain - the colour gave it away.
+  const fmtOf = (t) => (String(t ?? "").match(/§[0-9a-fk-or]/gi) ?? []).join("");
+  flatSteps.forEach(({ s, ci, si }) => {
+    const cs = s.choices ?? [], wrong = cs.filter((o) => o.wrong), right = cs.filter((o) => !o.wrong);
+    if (!wrong.length || !right.length) return;
+    const wf = new Set(wrong.map((o) => fmtOf(o.button)));
+    const odd = right.find((o) => !wf.has(fmtOf(o.button)));
+    if (odd) E(`story.js step ${ci}.${si} (${s.short}): the right answer "${odd.button}" is formatted differently from the wrong ones (${[...wf].map((f) => f || "plain").join(", ")}) - its colour gives the answer away; format all answer buttons alike`);
+  });
 
   // a building is left quickly: where a chapter ends inside a ready-made building, there is a short
   // way out once its barriers are open (walking back through the whole house is no ending)
@@ -800,30 +953,48 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     void steps;
   }
 
-  // an arena is a closed ring: from its centre, with the barrier shut, nobody walks out
+  // an arena is a closed ring: from its centre, with the barrier shut, nobody walks out - and nobody inside its walls
+  // is farther from the centre than arena.r: during the fight combat.js pulls everyone farther than r back to the
+  // entry every second (2026-12-07 teremok: center 4 blocks off the ring's middle - players in its north half were
+  // teleported again and again). The world is the one of the fight's step: earlier flags open, the arena barrier shut.
+  const tooFar = (id, f, cells) => {
+    const r0 = f.arena.r ?? f.radius ?? 10;
+    let worst;
+    for (const [x, z] of cells) {
+      const d = Math.hypot(x + 0.5 - f.center[0], z + 0.5 - f.center[1]);
+      if (d > r0 + 1 && (!worst || d > worst[2])) worst = [x, z, d];
+    }
+    if (worst) E(`story.js FIGHTS.${id}: inside the arena's walls players can stand ${worst[2].toFixed(1)} blocks from its centre ${f.center.join(" ")} (at ${worst[0]} ${worst[1]}), but arena.r is ${r0} - during the fight everyone farther than r from the centre is teleported back to the entry, again and again. Put center in the middle of the ring (the x, z you gave ring()) and r = the ring's radius`);
+  };
   for (const [id, f] of Object.entries(FIGHTS)) {
     if (!f.arena || !Array.isArray(f.center)) continue;
     const li = landAt(f.center[0]);
     if (li < 0) continue;
     const R = (f.arena.r ?? f.radius ?? 10) + 4;
+    const k = flatSteps.findIndex((x) => x.s.type === "fight" && x.s.fight === id);
+    const gate = barriers[f.arena.barrier];
+    const atFight = k >= 0 ? openWith(flagsBefore(k), [gate]) : false;
+    const okey = `arena-${id}`;
     if (inPrefab(f.center[0], f.center[1])) {
-      const W3 = walker3D(li), cx = Math.round(f.center[0]), cz = Math.round(f.center[1]);
-      const gb = barriers[f.arena.barrier]?.boxes?.[0];
+      const W3 = walker3D(li, atFight, okey), cx = Math.round(f.center[0]), cz = Math.round(f.center[1]);
+      const gb = gate?.boxes?.[0];
       const gy = gb ? Math.min(gb[0].y, gb[1].y) : geo.ground(cx, cz);
       let start;
       for (let d = 0; d <= 3 && !start; d++) for (let dx = -d; dx <= d && !start; dx++) for (let dz = -d; dz <= d && !start; dz++) { const ys = W3.spots(cx + dx, cz + dz, gy).filter((y) => Math.abs(y - gy) <= 3); if (ys.length) start = [cx + dx, ys[0], cz + dz]; }
       if (!start) { E(`story.js FIGHTS.${id}: no place to stand near its centre ${cx} ${cz} at the height of ${f.arena.barrier} (y ${gy}) - is the centre inside a wall of the building?`); continue; }
       const r3 = W3.flood3(start, (x, y, z) => Math.hypot(x - f.center[0], z - f.center[1]) > R);
       if (r3.end) E(`story.js FIGHTS.${id}: the arena is open - with ${f.arena.barrier} shut, players walk from the centre (${start.join(" ")}) out to ${r3.end.join(" ")} inside the building (more than ${R} blocks away; via ${r3.path}). Use a room whose only opening the barrier closes (the card lists each room's openings)`);
+      else tooFar(id, f, [...r3.seen.keys()].map((c) => { const [x, , z] = c.split(",").map(Number); return [x, z]; }));
       continue;
     }
-    const g = gridOf(li);
+    const g = gridOf(li, atFight, okey);
     const start = nearCell(g, f.center[0], f.center[1]);
     if (!start) continue;
     const far = (x, z) => Math.hypot(x - f.center[0], z - f.center[1]) > R;
     const r = flood(g, start, () => true, far);
     if (r.end)
       E(`story.js FIGHTS.${id}: the arena is open - with ${f.arena.barrier} shut, players walk from the centre out to ${r.end.join(" ")} (more than ${R} blocks away). An arena is a ring of walls 2+ high (ring + ringGap) with the barrier in its only gap; a fence line or posts in the open are an invisible wall (07)`);
+    else tooFar(id, f, [...r.seen.keys()].map((c) => c.split(",").map(Number)));
   }
 
   // a parkour course (M11): its stones can't be stepped onto from the ground, and if the story calls
