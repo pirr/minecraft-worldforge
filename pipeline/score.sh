@@ -11,7 +11,7 @@ h() { echo; echo "===== $* ($(date -u +%T))"; }
 export MC=mc-$ID-test PREFIX=$PFX
 tools/worldkit/bot.sh stop >/dev/null 2>&1
 [ -f "tools/$ID-playthrough.sh" ] && cp "tools/$ID-playthrough.sh" "$R/playthrough.sh"
-tar -czf "$R/world.tar.gz" --exclude="data-$ID/worlds/*/db" $(ls -d $B addon/${ID}_rp data-$ID tools/$ID-*.sh PLAN.json 2>/dev/null) 2>/dev/null
+tar -czf "$R/world.tar.gz" --exclude="data-$ID/worlds/*/db" $(ls -d $B addon/${ID}_rp data-$ID tools/$ID-*.sh tools/play PLAN.json 2>/dev/null) 2>/dev/null
 # the agent's edits to tools/docs are kept as evidence, then the originals come back
 diff -rq "$WF_ENGINE/tools/worldkit" tools/worldkit >"$R/tools-diff.txt" 2>&1
 diff -rq "$WF_ENGINE/docs" docs >>"$R/tools-diff.txt" 2>&1
