@@ -1,66 +1,66 @@
-run,date,harness,model,quant,thinking,builder,sheet,verdict,wall_min,timeout,tok_per_s,turns,ctx_peak,selftest,playthrough,clean,note
-1128-1531-qwen3.6-35b,2026-11-28,v1,Qwen3.6-35B-A3B,,on,single,teremok,BUILDS,39.7,,24.5,103,124965,36/38,"2 passed, 7 failed",yes,
-1128-1619-gemma-4-26b,2026-11-28,v1,Gemma-4-26B,,default,single,teremok,BROKEN,5.7,,64.3,29,32410,,,yes,
-1128-1653-qwen3-27b,2026-11-28,v1,Qwen3-27B,,default,single,teremok,TEMPLATE ONLY,90.0,yes,20.4,72,67439,34/34,,yes,
-1128-1824-bonsai-2-27B,2026-11-28,v1,Bonsai 2 27B,,default,single,teremok,TEMPLATE ONLY,41.0,,31.3,16,101904,34/34,,yes,
-1128-1907-haiku,2026-11-28,v1,Claude Haiku 5.5 (cloud),,default,subagent (Claude Code),teremok,PASS,27.5,,,58,260359,39/39,"14 passed, 0 failed",yes,"different harness, not directly comparable"
-1128-2009-qwen3.6-35b-v2,2026-11-28,v2,Qwen3.6-35B-A3B,,on,single,teremok,PLAYABLE-UNTESTED,90.0,yes,22.2,184,148165,39/39,,yes,
-1128-2247-qwen3.6-35b-v2-fast-INVALID-server-crash,2026-11-28,v2,Qwen3.6-35B-A3B,,on,single,teremok,,19.8,,5.8,40,49535,,,no,invalid: test server crashed; no verdict
-1129-1147-qwen3.6-35b-v2-q8,2026-11-29,v2,Qwen3.6-35B-A3B,Q8_0,on,single,teremok,TEMPLATE ONLY,3.7,,28.2,13,29531,,,yes,
-1129-1219-qwen3.5-9b-v2,2026-11-29,v2,Qwen3.5-9B,,default,single,teremok,BUILDS,90.0,yes,30.5,137,129561,41/43,"0 passed, 21 failed",yes,
-1129-1656-bonsai-2.5-27b-medium-v2,2026-11-29,v2,Bonsai 2.5 27B,,medium,single,teremok,TEMPLATE ONLY,90.0,yes,64.0,152,127792,,,yes,
-1130-2302-nariq-27b-gate-v2,2026-11-30,v2,Nariq 27B,,default,single,teremok,BUILDS,90.0,yes,20.5,82,114453,31/33,"5 passed, 8 failed",yes,
-1201-0039-nariq-27b-gate-v1,2026-12-01,v1,Nariq 27B,,default,single,teremok,PLAYABLE-UNTESTED,90.0,yes,20.8,58,117888,53/53,,yes,
-1202-1227-bonsai-2.5-27b-low-v2,2026-12-02,v2,Bonsai 2.5 27B,,low,single,teremok,BUILDS,90.0,yes,64.3,165,123658,36/37,,yes,
-1202-1358-bonsai-2.5-27b-nothink-v2,2026-12-02,v2,Bonsai 2.5 27B,,off,single,teremok,PASS,17.3,,59.5,121,116549,39/39,"7 passed, 0 failed",yes,
-1202-1618-bonsai-2.5-27b-nothink-v2-r2,2026-12-02,v2,Bonsai 2.5 27B,,off,single,teremok,BUILDS,54.4,,66.5,191,126989,36/37,,yes,
-1202-1713-bonsai-2.5-27b-nothink-v2-r3,2026-12-02,v2,Bonsai 2.5 27B,,off,single,teremok,PASS,44.3,,62.9,146,124623,39/39,"9 passed, 0 failed",yes,
-1202-1800-bonsai-2.5-27b-nothink-v2-r4,2026-12-02,v2,Bonsai 2.5 27B,,off,single,teremok,PASS,65.3,,64.4,267,117345,37/37,"8 passed, 0 failed",yes,
-1202-1955-bonsai-2.5-27b-nothink-a-v2-r1,2026-12-02,v2,Bonsai 2.5 27B,,off,single,teremok,TEMPLATE ONLY,90.0,yes,67.8,2670,114802,34/34,,yes,
-1203-1050-qwen3.6-35b-off-v2-r1,2026-12-03,v2,Qwen3.6-35B-A3B,,off,single,teremok,PLAYABLE-UNTESTED,90.0,yes,34.0,375,202860,44/44,"5 passed, 3 failed",yes,
-1203-1223-qwen3.6-35b-off-v2-r2,2026-12-03,v2,Qwen3.6-35B-A3B,,off,single,teremok,PLAYABLE-UNTESTED,90.0,yes,34.5,296,156785,41/41,,no,"could read the previous run's report (workspace bug, fixed)"
-1203-1354-qwen3.6-35b-off-v2-r3,2026-12-03,v2,Qwen3.6-35B-A3B,,off,single,teremok,BUILDS,90.0,yes,37.4,226,203851,45/46,"12 passed, 3 failed",yes,
-1203-1528-qwen3.6-35b-off-v2-r4,2026-12-03,v2,Qwen3.6-35B-A3B,,off,single,teremok,PLAYABLE-UNTESTED,90.0,yes,36.4,351,165751,36/36,"4 passed, 3 failed",yes,
-1203-1811-inkling-2-mini-none-v2-r1,2026-12-03,v2,Inkling-2-Mini,IQ3_S,off,single,teremok,BROKEN,90.0,yes,41.3,157,124152,,,no,"could read the previous run's report (workspace bug, fixed)"
-1203-2009-inkling-2-mini-low-v2-r1,2026-12-03,v2,Inkling-2-Mini,IQ3_S,low,single,teremok,BUILDS,90.0,yes,37.0,167,114558,42/43,"4 passed, 12 failed",yes,
-1203-2147-inkling-2-mini-medium-v2-r1,2026-12-03,v2,Inkling-2-Mini,IQ3_S,medium,single,teremok,TEMPLATE ONLY,90.0,yes,34.2,205,125578,,,no,"could read the previous run's report (workspace bug, fixed)"
-1204-0016-bonsai-2.5-27b-nothink-v3-r1,2026-12-04,v3,Bonsai 2.5 27B,,off,single,teremok,PASS,54.0,,51.3,225,117288,45/45,"7 passed, 0 failed",yes,
-1204-0113-qwen3.6-35b-off-v3-r1,2026-12-04,v3,Qwen3.6-35B-A3B,,off,single,teremok,PLAYABLE-UNTESTED,90.0,yes,34.5,292,189518,39/39,"3 passed, 4 failed",yes,
-1204-0251-inkling-2-mini-low-v3-r1,2026-12-04,v3,Inkling-2-Mini,IQ3_S,low,single,teremok,BUILDS,90.0,yes,37.4,242,115965,34/37,,yes,
-1204-0424-bonsai-2.5-27b-nothink-v3-r2,2026-12-04,v3,Bonsai 2.5 27B,,off,single,teremok,PASS,35.4,,64.8,139,116831,51/51,"9 passed, 0 failed",yes,
-1204-0504-qwen3.6-35b-off-v3-r2,2026-12-04,v3,Qwen3.6-35B-A3B,,off,single,teremok,PASS,46.5,,38.7,167,141303,40/40,"11 passed, 0 failed",yes,
-1204-0554-inkling-2-mini-low-v3-r2,2026-12-04,v3,Inkling-2-Mini,IQ3_S,low,single,teremok,BUILDS,90.0,yes,37.7,210,115664,34/36,"7 passed, 0 failed",yes,
-1204-0729-inkling-2-mini-low-tk-v3-r1,2026-12-04,v3,Inkling-2-Mini,IQ3_S,low,single,teremok,PASS,64.0,,44.3,143,116573,38/38,"8 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1204-1214-qwen4-35b-off-v3-r1,2026-12-04,v3,Qwen4-35B-A3B,IQ3_S,off,single,teremok,PLAYABLE-UNTESTED,90.0,yes,27.8,262,157534,40/40,"11 passed, 5 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1204-1353-qwen4-35b-low-v3-r1,2026-12-04,v3,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,81.2,,29.8,68,192317,58/58,"9 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1204-1518-qwen4-35b-high-v3-r1,2026-12-04,v3,Qwen4-35B-A3B,IQ3_S,high,single,teremok,BUILDS,90.0,yes,28.4,71,204301,42/44,"9 passed, 1 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1204-1652-qwen4-35b-low-v3-r2,2026-12-04,v3,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PLAYABLE-UNTESTED,90.0,yes,28.2,43,206064,43/43,"8 passed, 2 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1204-2001-qwen4-35b-iq2-low-v3-r1,2026-12-04,v3,Qwen4-35B-A3B,IQ2_XS,low,single,teremok,PASS,90.0,yes,38.7,144,189162,38/38,"7 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1205-0002-qwen4-35b-low-v4-r1,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,85.5,,31.3,66,183387,61/61,"9 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1205-0130-qwen4-35b-low-v4-r2,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,81.6,,31.9,69,160670,54/54,"10 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1205-0258-qwen4-35b-high-400k-v4-l150-r1,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,high,single,teremok,PASS,74.0,,30.1,76,148531,56/56,"11 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1205-0417-qwen4-35b-low-400k-v4-l150-r1,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,77.8,,30.2,106,159060,54/54,"13 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
-1205-0945-qwen4-35b-low-v3-clean-r1,2026-12-05,v3,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PLAYABLE-UNTESTED,90.0,yes,30.8,82,197397,40/40,"12 passed, 2 failed",yes,
-1205-1341-qwen4-35b-low-v3-fast-r1,2026-12-05,v3,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,90.0,yes,42.2,114,219783,120/120,"14 passed, 0 failed",yes,
-1205-1516-qwen4-35b-low-v4-fast-r1,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,67.5,,44.0,106,177546,60/60,"10 passed, 0 failed",yes,
-1205-1627-qwen4-35b-low-v3-fast-r2,2026-12-05,v3,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,58.9,,43.9,94,198101,39/39,"8 passed, 0 failed",yes,
-1205-1730-qwen4-35b-low-v4-fast-r2,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,88.6,,48.8,76,155390,46/46,"9 passed, 0 failed",yes,
-1205-1902-qwen4-35b-high-v4-l150-fast-r1,2026-12-05,v4,Qwen4-35B-A3B,IQ3_S,high,single,teremok,PASS,93.7,,45.8,104,160962,48/48,"13 passed, 0 failed",yes,
-1206-0011-qwen4-35b-low-v5-fast-r1,2026-12-06,v5,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,20.6,,46.5,22,72180,50/50,"10 passed, 0 failed",yes,
-1206-0040-qwen4-35b-low-v5-fast-r2,2026-12-06,v5,Qwen4-35B-A3B,IQ3_S,low,single,teremok,PASS,21.7,,47.5,22,46613,51/51,"10 passed, 0 failed",yes,
-1206-0109-qwen4-35b-high-v5-l150-fast-r1,2026-12-06,v5,Qwen4-35B-A3B,IQ3_S,high,single,teremok,PASS,40.9,,45.8,61,106564,52/52,"10 passed, 0 failed",yes,
-1206-1305-strata-low-v6-r1,2026-12-06,v6,Qwen4-35B-A3B,IQ4_XS,low,single,teremok,PASS,11.1,,127.9,15,48322,45/45,"10 passed, 0 failed",yes,
-1206-1326-strata-low-v7a-terem-try,2026-12-06,v7a,Qwen4-35B-A3B,IQ4_XS,low,single,teremok,PASS,29.7,,115.9,55,178503,66/66,"9 passed, 0 failed",yes,
-1206-1403-strata-low-v7a-terem-r2,2026-12-06,v7a,Qwen4-35B-A3B,IQ4_XS,low,single,teremok,PLAYABLE-UNTESTED,90.0,yes,104.2,65,246244,72/72,"10 passed, 2 failed",yes,
-1206-1551-strata-low-v7a-sadko-r1,2026-12-06,v7a,Qwen4-35B-A3B,IQ4_XS,low,single,sadko,PLAYABLE-UNTESTED,90.0,yes,109.4,129,246006,58/58,"6 passed, 1 failed",yes,
-1206-1739-strata-low-v7a-khavro-r1,2026-12-06,v7a,Qwen4-35B-A3B,IQ4_XS,low,single,khavroshechka,PASS,27.9,,116.8,74,223689,43/43,"6 passed, 0 failed",yes,
-1206-1959-strata-low-v7b-terem-r1,2026-12-06,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BUILDS,23.3,,,,95290,50/52,,yes,
-1206-2027-strata-low-v7b-terem-r2,2026-12-06,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BROKEN,23.9,,,,85480,,,yes,
-1206-2122-strata-low-v7b-sadko-r1,2026-12-06,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,sadko,BUILDS,49.6,,,,149065,48/53,,yes,
-1206-2217-strata-low-v7b-terem-r3,2026-12-06,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BUILDS,40.6,,,,117497,66/67,"2 passed, 0 failed",yes,
-1206-2308-strata-low-v7b-terem-r4,2026-12-06,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BUILDS,32.7,,,,138039,50/57,"2 passed, 1 failed",yes,
-1206-2347-strata-low-v7b-terem-r5,2026-12-06,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BUILDS,26.0,,,,96235,55/56,"2 passed, 0 failed",yes,
-1207-0025-strata-low-v7b-terem-r6,2026-12-07,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BUILDS,5.8,,,,54618,8/9,,yes,
-1207-0038-strata-low-v7b-terem-r7,2026-12-07,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,teremok,BUILDS,57.3,,,,97182,41/41,"5 passed, 1 failed",yes,
-1207-0200-strata-low-v7b-bremen-night,2026-12-07,v7b,Qwen4-35B-A3B,IQ4_XS,low,staged,bremen,BUILDS,79.0,,,,150725,63/66,"3 passed, 0 failed",yes,
-1207-0813-world-bremen,2026-12-07,v7b,Qwen4-35B-A3B,IQ4_XS,default,staged,bremen,PASS,98.8,,,,150177,59/59,"7 passed, 0 failed",yes,
+run,date,harness,code,experiment,provider,model,quant,thinking,builder,review,sheet,verdict,wall_min,total_min,timeout,tok_per_s,turns,ctx_peak,selftest,playthrough,clean,note
+1128-1531-qwen3.6-35b,2026-11-28,v1,bench-v1,,llama.cpp,Qwen3.6-35B-A3B,,on,single,,teremok,BUILDS,39.7,,,24.5,103,124965,36/38,"2 passed, 7 failed",yes,
+1128-1619-gemma-4-26b,2026-11-28,v1,bench-v1,,llama.cpp,Gemma-4-26B,,default,single,,teremok,BROKEN,5.7,,,64.3,29,32410,,,yes,
+1128-1653-qwen3-27b,2026-11-28,v1,bench-v1,,llama.cpp,Qwen3-27B,,default,single,,teremok,TEMPLATE ONLY,90.0,,yes,20.4,72,67439,34/34,,yes,
+1128-1824-bonsai-2-27B,2026-11-28,v1,bench-v1,,llama.cpp,Bonsai 2 27B,,default,single,,teremok,TEMPLATE ONLY,41.0,,,31.3,16,101904,34/34,,yes,
+1128-1907-haiku,2026-11-28,v1,bench-v1,,anthropic,Claude Haiku 5.5 (cloud),,default,subagent (Claude Code),,teremok,PASS,27.5,,,,58,260359,39/39,"14 passed, 0 failed",yes,"different harness, not directly comparable"
+1128-2009-qwen3.6-35b-v2,2026-11-28,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,,on,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,22.2,184,148165,39/39,,yes,
+1128-2247-qwen3.6-35b-v2-fast-INVALID-server-crash,2026-11-28,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,,on,single,,teremok,,19.8,,,5.8,40,49535,,,no,invalid: test server crashed; no verdict
+1129-1147-qwen3.6-35b-v2-q8,2026-11-29,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,Q8_0,on,single,,teremok,TEMPLATE ONLY,3.7,,,28.2,13,29531,,,yes,
+1129-1219-qwen3.5-9b-v2,2026-11-29,v2,bench-v2,,llama.cpp,Qwen3.5-9B,,default,single,,teremok,BUILDS,90.0,,yes,30.5,137,129561,41/43,"0 passed, 21 failed",yes,
+1129-1656-bonsai-2.5-27b-medium-v2,2026-11-29,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,medium,single,,teremok,TEMPLATE ONLY,90.0,,yes,64.0,152,127792,,,yes,
+1130-2302-nariq-27b-gate-v2,2026-11-30,v2,bench-v2,,llama.cpp,Nariq 27B,,default,single,,teremok,BUILDS,90.0,,yes,20.5,82,114453,31/33,"5 passed, 8 failed",yes,
+1201-0039-nariq-27b-gate-v1,2026-12-01,v1,bench-v1,,llama.cpp,Nariq 27B,,default,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,20.8,58,117888,53/53,,yes,
+1202-1227-bonsai-2.5-27b-low-v2,2026-12-02,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,low,single,,teremok,BUILDS,90.0,,yes,64.3,165,123658,36/37,,yes,
+1202-1358-bonsai-2.5-27b-nothink-v2,2026-12-02,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,PASS,17.3,,,59.5,121,116549,39/39,"7 passed, 0 failed",yes,
+1202-1618-bonsai-2.5-27b-nothink-v2-r2,2026-12-02,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,BUILDS,54.4,,,66.5,191,126989,36/37,,yes,
+1202-1713-bonsai-2.5-27b-nothink-v2-r3,2026-12-02,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,PASS,44.3,,,62.9,146,124623,39/39,"9 passed, 0 failed",yes,
+1202-1800-bonsai-2.5-27b-nothink-v2-r4,2026-12-02,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,PASS,65.3,,,64.4,267,117345,37/37,"8 passed, 0 failed",yes,
+1202-1955-bonsai-2.5-27b-nothink-a-v2-r1,2026-12-02,v2,bench-v2,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,TEMPLATE ONLY,90.0,,yes,67.8,2670,114802,34/34,,yes,
+1203-1050-qwen3.6-35b-off-v2-r1,2026-12-03,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,,off,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,34.0,375,202860,44/44,"5 passed, 3 failed",yes,
+1203-1223-qwen3.6-35b-off-v2-r2,2026-12-03,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,,off,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,34.5,296,156785,41/41,,no,"could read the previous run's report (workspace bug, fixed)"
+1203-1354-qwen3.6-35b-off-v2-r3,2026-12-03,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,,off,single,,teremok,BUILDS,90.0,,yes,37.4,226,203851,45/46,"12 passed, 3 failed",yes,
+1203-1528-qwen3.6-35b-off-v2-r4,2026-12-03,v2,bench-v2,,llama.cpp,Qwen3.6-35B-A3B,,off,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,36.4,351,165751,36/36,"4 passed, 3 failed",yes,
+1203-1811-inkling-2-mini-none-v2-r1,2026-12-03,v2,bench-v2,,llama.cpp,Inkling-2-Mini,IQ3_S,off,single,,teremok,BROKEN,90.0,,yes,41.3,157,124152,,,no,"could read the previous run's report (workspace bug, fixed)"
+1203-2009-inkling-2-mini-low-v2-r1,2026-12-03,v2,bench-v2,,llama.cpp,Inkling-2-Mini,IQ3_S,low,single,,teremok,BUILDS,90.0,,yes,37.0,167,114558,42/43,"4 passed, 12 failed",yes,
+1203-2147-inkling-2-mini-medium-v2-r1,2026-12-03,v2,bench-v2,,llama.cpp,Inkling-2-Mini,IQ3_S,medium,single,,teremok,TEMPLATE ONLY,90.0,,yes,34.2,205,125578,,,no,"could read the previous run's report (workspace bug, fixed)"
+1204-0016-bonsai-2.5-27b-nothink-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,PASS,54.0,,,51.3,225,117288,45/45,"7 passed, 0 failed",yes,
+1204-0113-qwen3.6-35b-off-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Qwen3.6-35B-A3B,,off,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,34.5,292,189518,39/39,"3 passed, 4 failed",yes,
+1204-0251-inkling-2-mini-low-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Inkling-2-Mini,IQ3_S,low,single,,teremok,BUILDS,90.0,,yes,37.4,242,115965,34/37,,yes,
+1204-0424-bonsai-2.5-27b-nothink-v3-r2,2026-12-04,v3,bench-v3,,llama.cpp,Bonsai 2.5 27B,,off,single,,teremok,PASS,35.4,,,64.8,139,116831,51/51,"9 passed, 0 failed",yes,
+1204-0504-qwen3.6-35b-off-v3-r2,2026-12-04,v3,bench-v3,,llama.cpp,Qwen3.6-35B-A3B,,off,single,,teremok,PASS,46.5,,,38.7,167,141303,40/40,"11 passed, 0 failed",yes,
+1204-0554-inkling-2-mini-low-v3-r2,2026-12-04,v3,bench-v3,,llama.cpp,Inkling-2-Mini,IQ3_S,low,single,,teremok,BUILDS,90.0,,yes,37.7,210,115664,34/36,"7 passed, 0 failed",yes,
+1204-0729-inkling-2-mini-low-tk-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Inkling-2-Mini,IQ3_S,low,single,,teremok,PASS,64.0,,,44.3,143,116573,38/38,"8 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1204-1214-qwen4-35b-off-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,off,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,27.8,262,157534,40/40,"11 passed, 5 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1204-1353-qwen4-35b-low-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,81.2,,,29.8,68,192317,58/58,"9 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1204-1518-qwen4-35b-high-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,high,single,,teremok,BUILDS,90.0,,yes,28.4,71,204301,42/44,"9 passed, 1 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1204-1652-qwen4-35b-low-v3-r2,2026-12-04,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,28.2,43,206064,43/43,"8 passed, 2 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1204-2001-qwen4-35b-iq2-low-v3-r1,2026-12-04,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ2_XS,low,single,,teremok,PASS,90.0,,yes,38.7,144,189162,38/38,"7 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1205-0002-qwen4-35b-low-v4-r1,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,85.5,,,31.3,66,183387,61/61,"9 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1205-0130-qwen4-35b-low-v4-r2,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,81.6,,,31.9,69,160670,54/54,"10 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1205-0258-qwen4-35b-high-400k-v4-l150-r1,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,high,single,,teremok,PASS,74.0,,,30.1,76,148531,56/56,"11 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1205-0417-qwen4-35b-low-400k-v4-l150-r1,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,77.8,,,30.2,106,159060,54/54,"13 passed, 0 failed",no,"could read the previous run's report (workspace bug, fixed)"
+1205-0945-qwen4-35b-low-v3-clean-r1,2026-12-05,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,30.8,82,197397,40/40,"12 passed, 2 failed",yes,
+1205-1341-qwen4-35b-low-v3-fast-r1,2026-12-05,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,90.0,,yes,42.2,114,219783,120/120,"14 passed, 0 failed",yes,
+1205-1516-qwen4-35b-low-v4-fast-r1,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,67.5,,,44.0,106,177546,60/60,"10 passed, 0 failed",yes,
+1205-1627-qwen4-35b-low-v3-fast-r2,2026-12-05,v3,bench-v3,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,58.9,,,43.9,94,198101,39/39,"8 passed, 0 failed",yes,
+1205-1730-qwen4-35b-low-v4-fast-r2,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,88.6,,,48.8,76,155390,46/46,"9 passed, 0 failed",yes,
+1205-1902-qwen4-35b-high-v4-l150-fast-r1,2026-12-05,v4,bench-v4,,llama.cpp,Qwen4-35B-A3B,IQ3_S,high,single,,teremok,PASS,93.7,,,45.8,104,160962,48/48,"13 passed, 0 failed",yes,
+1206-0011-qwen4-35b-low-v5-fast-r1,2026-12-06,v5,bench-v5,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,20.6,,,46.5,22,72180,50/50,"10 passed, 0 failed",yes,
+1206-0040-qwen4-35b-low-v5-fast-r2,2026-12-06,v5,bench-v5,,llama.cpp,Qwen4-35B-A3B,IQ3_S,low,single,,teremok,PASS,21.7,,,47.5,22,46613,51/51,"10 passed, 0 failed",yes,
+1206-0109-qwen4-35b-high-v5-l150-fast-r1,2026-12-06,v5,bench-v5,,llama.cpp,Qwen4-35B-A3B,IQ3_S,high,single,,teremok,PASS,40.9,,,45.8,61,106564,52/52,"10 passed, 0 failed",yes,
+1206-1305-strata-low-v6-r1,2026-12-06,v6,bench-v6,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,single,,teremok,PASS,11.1,,,127.9,15,48322,45/45,"10 passed, 0 failed",yes,
+1206-1326-strata-low-v7a-terem-try,2026-12-06,v7a,bench-v7a,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,single,,teremok,PASS,29.7,,,115.9,55,178503,66/66,"9 passed, 0 failed",yes,
+1206-1403-strata-low-v7a-terem-r2,2026-12-06,v7a,bench-v7a,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,single,,teremok,PLAYABLE-UNTESTED,90.0,,yes,104.2,65,246244,72/72,"10 passed, 2 failed",yes,
+1206-1551-strata-low-v7a-sadko-r1,2026-12-06,v7a,bench-v7a,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,single,,sadko,PLAYABLE-UNTESTED,90.0,,yes,109.4,129,246006,58/58,"6 passed, 1 failed",yes,
+1206-1739-strata-low-v7a-khavro-r1,2026-12-06,v7a,bench-v7a,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,single,,khavroshechka,PASS,27.9,,,116.8,74,223689,43/43,"6 passed, 0 failed",yes,
+1206-1959-strata-low-v7b-terem-r1,2026-12-06,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BUILDS,23.3,,,,,95290,50/52,,yes,
+1206-2027-strata-low-v7b-terem-r2,2026-12-06,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BROKEN,23.9,,,,,85480,,,yes,
+1206-2122-strata-low-v7b-sadko-r1,2026-12-06,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,sadko,BUILDS,49.6,,,,,149065,48/53,,yes,
+1206-2217-strata-low-v7b-terem-r3,2026-12-06,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BUILDS,40.6,,,,,117497,66/67,"2 passed, 0 failed",yes,
+1206-2308-strata-low-v7b-terem-r4,2026-12-06,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BUILDS,32.7,,,,,138039,50/57,"2 passed, 1 failed",yes,
+1206-2347-strata-low-v7b-terem-r5,2026-12-06,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BUILDS,26.0,,,,,96235,55/56,"2 passed, 0 failed",yes,
+1207-0025-strata-low-v7b-terem-r6,2026-12-07,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BUILDS,5.8,,,,,54618,8/9,,yes,
+1207-0038-strata-low-v7b-terem-r7,2026-12-07,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,teremok,BUILDS,57.3,,,,,97182,41/41,"5 passed, 1 failed",yes,
+1207-0200-strata-low-v7b-bremen-night,2026-12-07,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,low,staged,,bremen,BUILDS,79.0,,,,,150725,63/66,"3 passed, 0 failed",yes,
+1207-0813-world-bremen,2026-12-07,v7b,bench-v7b,,llama.cpp,Qwen4-35B-A3B,IQ4_XS,default,staged,,bremen,PASS,98.8,,,,,150177,59/59,"7 passed, 0 failed",yes,

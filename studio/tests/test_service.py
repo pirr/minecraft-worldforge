@@ -27,6 +27,14 @@ def test_status_classifies_units_and_busy(w):
     assert st.cpu.util_pct == 12.5 and st.cpu.cores == 16 and st.cpu.temp_c == 61.2
 
 
+def test_experiment_queue_blocks_studio_jobs(w):
+    w.units.run_unit("queue", "/x/pipeline/queue.sh baseline")
+    st = w.svc.status.get(fresh=True)
+    assert [(u.name, u.kind) for u in st.units] == [("queue", UnitKind.BENCH)] and "эксперимент" in st.busy_reason
+    with pytest.raises(Refused):
+        w.svc.builds.start(_req())
+
+
 def test_status_free_and_play_server(w):
     w.docker.list = [ContainerInfo("mc-khavroplay-test", "running", "Up"), ContainerInfo("mc-other-test", "running", "Up")]
     st = w.svc.status.get(fresh=True)

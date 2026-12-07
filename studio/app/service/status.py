@@ -11,12 +11,13 @@ from .context import Ctx
 BUILD_UNIT = "build"     # job names of pipeline/lib/bg.sh (the same as ./wf build/sheet --bg)
 SHEET_UNIT = "sheet"
 PLAY_UNIT = "play"
+QUEUE_UNIT = "queue"     # ./wf queue: an experiment (a series of builds); the studio shows it, never stops it
 PLAY_CONTAINER_RX = r"mc-[a-z0-9]+play-test"
 
 
 def classify(name: str) -> Optional[UnitKind]:
     """None = ignored (gpu watchdogs, unrelated units)."""
-    return {PLAY_UNIT: UnitKind.PLAY, BUILD_UNIT: UnitKind.BUILD, SHEET_UNIT: UnitKind.SHEET}.get(name)
+    return {PLAY_UNIT: UnitKind.PLAY, BUILD_UNIT: UnitKind.BUILD, SHEET_UNIT: UnitKind.SHEET, QUEUE_UNIT: UnitKind.BENCH}.get(name)
 
 
 def short_what(description: str) -> str:
@@ -27,6 +28,7 @@ def short_what(description: str) -> str:
 
 def busy_sentence(units: list[ActiveUnit]) -> Optional[str]:
     for kinds, text in (
+        ({UnitKind.BENCH}, "Идёт эксперимент ({names}): сборки и листы ждут его окончания (./wf jobs)."),
         ({UnitKind.BUILD}, "Уже собирается мир ({names}): одна сборка за раз."),
         ({UnitKind.SHEET}, "Сейчас пишется лист ({names}): дождитесь его."),
     ):
@@ -49,7 +51,7 @@ class StatusService:
         """details: also when each started, its studio job and the run in progress (a few more systemctl calls)."""
         units = self.ctx.infra.units
         out = []
-        for pattern in (BUILD_UNIT, SHEET_UNIT, PLAY_UNIT):
+        for pattern in (BUILD_UNIT, SHEET_UNIT, PLAY_UNIT, QUEUE_UNIT):
             for u in units.list_active(pattern):
                 kind = classify(u.name)
                 if kind is None:

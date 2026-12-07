@@ -26,12 +26,17 @@ Worlds:
         --play     put the world on the play server when it passes
         --bg       run in the background (./wf jobs, ./wf log, ./wf stop)
   ./wf worlds                         list built worlds (runs/) with their verdicts
+  ./wf results [--exp <name>] [--runs] [--update docs/results.csv]   verdicts summed up per experiment and model
   ./wf play <run dir>                 play a built world on your network (./wf play stop | status)
+
+Experiments (docs/workflow.md):
+  ./wf queue <name> [--dry] [--bg]    run experiments/<name>/plan.txt: a series of builds, recorded with the code version
+  ./wf worktree <path> [git ref]      a second copy of the code for experiments: own workspace and ports, same data and tools
 
 Background jobs:
   ./wf jobs                           what runs in the background
-  ./wf log [build|sheet]              follow a job's log
-  ./wf stop [build|sheet]             stop it (and its test server)
+  ./wf log [build|sheet|queue]        follow a job's log
+  ./wf stop [build|sheet|queue]       stop it (and its test server)
 
   ./wf studio                         web UI (http://127.0.0.1:8790 by default; WF_STUDIO_HOST/PORT in .env)
 EOF
@@ -77,12 +82,46 @@ case $cmd in
       printf '%-40s %-18s %s\n' "${d#$ROOT/}" "$v" "$t"
     done ;;
   play) exec "$P/play-world.sh" "${1:?run dir | stop | status}" ;;
+  results) exec python3 "$P/results.py" "$@" ;;
+  queue)
+    bg=0; args=(); for a in "$@"; do [ "$a" = --bg ] && bg=1 || args+=("$a"); done
+    [ ${#args[@]} -ge 1 ] || { usage; exit 1; }
+    if [ "${args[1]:-}" = --dry ]; then exec "$P/queue.sh" "${args[@]}"; fi
+    "$P/lib/bg.sh" running queue && { echo "an experiment is already running in this copy (./wf jobs)"; exit 1; }
+    "$P/queue.sh" "${args[0]}" --dry >/dev/null || exit 1
+    run_or_bg queue $bg "$P/queue.sh" "${args[@]}" ;;
+  worktree)
+    dst=${1:?path of the new copy}; ref=${2:-HEAD}
+    git -C "$ROOT" worktree add --detach "$dst" "$ref" || exit 1
+    dst=$(cd "$dst" && pwd)
+    off=100; while grep -rqs "^WF_TEST_PORT=$(( ${WF_TEST_PORT:-19242} + off ))$" "$ROOT"/../*/.env; do off=$((off + 100)); done
+    tp=$(( ${WF_TEST_PORT:-19242} + off )); pp=$(( ${WF_PLAY_PORT:-19742} + off ))
+    if [ -f "$ROOT/.env" ]; then
+      sed -e '/^WF_TEST_PORT=/d' -e '/^WF_PLAY_PORT=/d' -e '/^WF_STUDIO_PORT=/d' "$ROOT/.env" >"$dst/.env"
+      printf 'WF_TEST_PORT=%s
+WF_PLAY_PORT=%s
+WF_STUDIO_PORT=%s
+' $tp $pp $(( ${WF_STUDIO_PORT:-8790} + 1 )) >>"$dst/.env"
+      chmod 600 "$dst/.env"
+      grep -q '^WF_RUNS=' "$ROOT/.env" || echo "WF_RUNS=$WF_RUNS" >>"$dst/.env"
+      grep -q '^WF_SHEETS=' "$ROOT/.env" || echo "WF_SHEETS=$WF_SHEETS" >>"$dst/.env"
+    fi
+    # the installed tools are shared (read-only for builds): node, the agent, the studio's python
+    mkdir -p "$dst/.wf"; for d in bin node pi-pkg venv; do [ -e "$WF_HOME/$d" ] && ln -s "$WF_HOME/$d" "$dst/.wf/$d"; done
+    R=engine/docs/worldbuilding/reference
+    if [ -d "$ROOT/$R/api" ]; then mkdir -p "$dst/$R" && cp -a "$ROOT/$R/." "$dst/$R/"
+    else ( cd "$dst/engine" && tools/worldkit/fetch-reference.sh >/dev/null ) || echo "reference data missing: run engine/tools/worldkit/fetch-reference.sh in $dst/engine"; fi
+    ( cd "$dst" && python3 pipeline/lib/gen-models.py >/dev/null )
+    echo "copy of $(git -C "$dst" describe --tags --always) in $dst: test port $tp, play port $pp; runs and sheets shared ($WF_RUNS)"
+    echo "  cd $dst && ./wf queue <experiment> --bg      (update it later: git -C $dst checkout --detach <ref>)" ;;
   jobs) "$P/lib/bg.sh" status ;;
   log) f=$WF_LOGS/${1:-build}.log; [ -f "$f" ] || { echo "no log $f"; exit 1; }; exec tail -n 50 -f "$f" ;;
   stop)
-    j=${1:-build}; "$P/lib/bg.sh" stop "$j"
-    for c in $(docker ps -a --format '{{.Names}}' | grep -E '^mc-[a-z0-9]+-test$' | grep -v 'play-test$'); do docker rm -f "$c" >/dev/null && echo "removed test server $c"; done
-    wf_llm_stop ;;
+    j=${1:-build}
+    # the world id of a build job, to remove its test server if the build could not do it itself (killed)
+    id=$(awk '{for (i = 1; i < NF; i++) if ($i ~ /build-world\.sh$/) {print $(i + 2); exit}}' "$WF_HOME/jobs/$j.cmd" 2>/dev/null)
+    "$P/lib/bg.sh" stop "$j"
+    if [[ ${id:-} =~ ^[a-z][a-z0-9]+$ ]] && docker rm -f "mc-$id-test" >/dev/null 2>&1; then echo "removed test server mc-$id-test"; fi ;;
   studio)
     [ -x "$WF_HOME/venv/bin/uvicorn" ] || { echo "the studio is not installed: run ./setup.sh"; exit 1; }
     cd "$ROOT/studio"

@@ -1,0 +1,6 @@
+# 2 builds of each example sheet with the settings of .env (single builder, no review)
+WF_BUILDER=single
+WF_REVIEW=0
+examples/sheets/teremok.txt       terem  Terem  trm x2
+examples/sheets/sadko.txt         sadko  Sadko  sdk x2
+examples/sheets/khavroshechka.txt khavro Khavro khv x2

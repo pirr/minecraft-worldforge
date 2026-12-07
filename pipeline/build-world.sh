@@ -15,10 +15,18 @@ SHEET=$(realpath "${1:?sheet file}"); ID=${2:?id (lowercase letters/digits)}; NA
 [[ $NAME =~ ^[A-Za-z0-9][A-Za-z0-9\ ]{1,30}$ ]] || { echo "bad Name: $NAME (latin letters, digits, spaces)"; exit 1; }
 [[ $PFX =~ ^[a-z]{2,4}$ ]] && [ "$PFX" != exp ] && [ "$PFX" != tpl ] || { echo "bad prefix: $PFX (2-4 lowercase letters, not exp/tpl)"; exit 1; }
 export PB_ID=$ID PB_NAME=$NAME PB_PFX=$PFX
-R=$WF_RUNS/$(date +%m%d-%H%M)-world-$ID; mkdir -p "$R/planner/session"
-echo "run folder: $R"
+# one model job at a time on this machine (all worldforge copies): wait here, before touching the workspaces
+wf_lock_model "build $ID${WF_EXPERIMENT:+ (experiment $WF_EXPERIMENT)}"
+trap 'wf_llm_stop; wf_unlock_model' EXIT
+# stopped (./wf stop, the studio): remove this build's test server, nothing else
+trap 'docker rm -f "mc-$ID-test" >/dev/null 2>&1; exit 143' TERM INT
+R=$WF_RUNS/$(date +%m%d-%H%M)-world-$ID; [ -e "$R" ] && R=$R-$(date +%S)
+mkdir -p "$R/planner/session"
+echo "run folder: $R"; [ -n "${WF_RUN_DIR_FILE:-}" ] && echo "$R" >"$WF_RUN_DIR_FILE"
+wf_run_info "$R" "$SHEET"
+# the agent's model list follows this build's settings (a queue line may change the model, the URL or the context)
+python3 "$P/lib/gen-models.py" >/dev/null || { echo "could not write the model list"; exit 1; }
 wf_llm_start || { echo "the model server did not start"; exit 1; }
-trap 'wf_llm_stop' EXIT
 
 # ── planner workspace: only what the planner needs ──
 PW=$WF_PLAN_WS; wf_rm "$PW"; mkdir -p "$PW/docs"
