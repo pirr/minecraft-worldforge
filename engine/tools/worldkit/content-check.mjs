@@ -258,6 +258,18 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   const objLit = /export\s+const\s+HANDLERS\s*=\s*\{([\s\S]*?)\n\};/.exec(mech);
   if (objLit) for (const m of objLit[1].matchAll(/^\s*(\w+)\s*[:(]/gm)) handlerNames.add(m[1]);
   if (!/export\s+const\s+HANDLERS\b/.test(mech)) E("mechanics.js must export HANDLERS (export const HANDLERS = {})");
+  // 2026-12-07 sadko: answer buttons and a plate for a talk riddle got an empty HANDLERS stub (to quiet the rule below) and nothing
+  // read them - children press them and nothing happens. A pressed group with only an empty handler must be read by some code.
+  {
+    const pressed = new Map();
+    for (const f of fixtures) if (f?.group && /(_button|lever|pressure_plate)$/.test(bare(f.block ?? ""))) (pressed.get(f.group) ?? pressed.set(f.group, []).get(f.group)).push(f.id);
+    for (const [g, ids] of pressed) {
+      const empty = new RegExp(`(HANDLERS\\s*\\.\\s*${g}\\s*=|\\b${g}\\s*:)\\s*\\(\\s*\\)\\s*=>\\s*\\{\\s*\\}`).test(mech);
+      const real = new RegExp(`(HANDLERS\\s*\\.\\s*${g}\\s*=|\\b${g}\\s*:)\\s*(async\\s*)?\\((?!\\s*\\)\\s*=>\\s*\\{\\s*\\})`).test(mech.replace(/HANDLERS\s*\.\s*\w+\s*=\s*\(\.\.\.a\)\s*=>[^;\n]*/g, ""));
+      const read = ids.some((id) => new RegExp(`["'\`]${id}["'\`]`).test(mech)) || new RegExp(`group\\s*===?\\s*["'\`]${g}["'\`]`).test(mech);
+      if (empty && !real && !read) E(`structures.js group "${g}" (${ids.join(", ")}): players press these, but HANDLERS.${g} is empty and no code reads them - pressing does nothing. Make them part of a step's mechanic (a real handler) or build them as decoration with at()/box(), not fixture()`);
+    }
+  }
   for (const f of fixtures) {
     const w = `structures.js fixture ${f.id}`;
     if (!f.id || !f.group || !Number.isFinite(f.x) || !Number.isFinite(f.y) || !Number.isFinite(f.z) || !f.block) {
