@@ -27,6 +27,21 @@ def test_status_classifies_units_and_busy(w):
     assert st.cpu.util_pct == 12.5 and st.cpu.cores == 16 and st.cpu.temp_c == 61.2
 
 
+def test_experiment_queue_blocks_studio_jobs(w):
+    import time as _t
+    w.units.run_unit("queue", "/x/pipeline/queue.sh baseline")
+    st = w.svc.status.get(fresh=True)
+    assert [(u.name, u.kind) for u in st.units] == [("queue", UnitKind.BENCH)] and "эксперимент" in st.busy_reason
+    # the build it runs now: its run and stage, as for a build
+    w.make_run("1207-2000-world-terem", verdict=None)
+    w.write("runs/1207-2000-world-terem/phases.txt", "== 20:00:00 planner: writing the plan\n")
+    w.units.finish("queue"); w.units.run_unit("queue", "/x/pipeline/queue.sh baseline", _t.mktime((2026, 12, 7, 19, 59, 0, 0, 0, -1)))
+    [u] = w.svc.status.get(fresh=True).units
+    assert u.run_dir == "1207-2000-world-terem" and u.stage == "план" and u.stage_detail == "сценарист пишет план"
+    with pytest.raises(Refused):
+        w.svc.builds.start(_req())
+
+
 def test_status_free_and_play_server(w):
     w.docker.list = [ContainerInfo("mc-khavroplay-test", "running", "Up"), ContainerInfo("mc-other-test", "running", "Up")]
     st = w.svc.status.get(fresh=True)

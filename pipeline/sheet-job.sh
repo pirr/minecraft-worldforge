@@ -9,6 +9,9 @@ P=$(cd "$(dirname "$0")" && pwd); . "$P/lib/env.sh"
 OUT=$1; MODE=$2; SRC=$3; MECH=${4:-}; EP=${5:-}
 M=(); [ -n "$MECH" ] && M=(--mech "$MECH")
 echo "== $(date '+%F %T') sheet: $MODE $SRC -> $OUT"
+wf_lock_model "sheet $(basename "$OUT")"
+trap 'wf_unlock_model' EXIT
+trap 'exit 143' TERM INT
 wf_llm_start || { echo "the model server did not start"; exit 1; }
 case $MODE in
   tale)  python3 "$P/sheets/sheetgen.py" 1 --start "$SRC" "${M[@]}" --file "$OUT" ;;
