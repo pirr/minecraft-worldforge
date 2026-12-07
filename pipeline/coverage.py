@@ -18,6 +18,10 @@ def rd(f):
     if not own or same >= 0.7: untouched[f] = round(same, 2); return ""   # still (mostly) the sample: counts as not written
     return t
 story, structures, mech, mp = rd("story.js"), rd("structures.js"), rd("mechanics.js"), rd("map.js")
+# the staged builder writes each step's code into scripts/step_<id>.js (mechanics.js only wires them): count it as mechanics code
+# (2026-12-07 terem wf#6: the M7 counter and the M2 solo rule were in step files and the sheet scored 8/10 instead of 10/10)
+_sd = os.path.join(pack, "scripts")
+mech += "".join("\n" + open(os.path.join(_sd, f)).read() for f in sorted(os.listdir(_sd)) if f.startswith("step_") and f.endswith(".js")) if os.path.isdir(_sd) else ""
 rv = open(review).read()
 sec = lambda name: (re.search(r"===== " + re.escape(name) + r".*?\n(.*?)(?=\n===== |\Z)", rv, re.S) or [None, ""])[1]
 

@@ -95,6 +95,16 @@ STRUCT_PATS = [r"plan site \w+: nothing is built", r"\(M2\): no lever", r"\(M7\)
                r"plan finale: the change", r"plan finale: its barriers", r"plan side \w+: n |plan side \w+: \d+ of"]
 def gate_structures():
     f, _ = lint(); return plan_lines(f, STRUCT_PATS) + [l for l in other_lines(f) if not re.search(r"setFlag|HANDLERS|nothing starts", l)]
+def own_structures(f2, i=None):
+    """Of the structures gate's lines, those the structures stage must fix: about structures.js or a plan line it owns, and not
+    about a step that is not built yet (a later step's module, flag or fixture group is not its fault)."""
+    f2 = [l for l in f2 if "structures.js" in l or (l.startswith("FAIL plan") and any(re.search(p, l) for p in STRUCT_PATS))]
+    return [l for l in f2 if i is None or not_later(l, i)]
+def handoff_broke(lint_before, i=None):
+    """After a handoff to the structures agent: what it must fix itself - its own stage's check, and every lint line that
+    was not there before the handoff (a block over an NPC, an arena hole...), except lines about steps not built yet."""
+    f2 = own_structures(gate_structures(), i)
+    return f2 + [l for l in lint()[0] if norm(l) not in lint_before and (i is None or not_later(l, i)) and l not in f2]
 STORY_PATS = [r"plan npc", r"no story step|no talk step|no fight step|says mechanic", r"plan steps:", r"plan fight", r"plan riddle", r"SIDE has no", r"nobody has a bow"]
 def gate_story():
     # a manual fight is started by the code of its step (steps stage, mechanics.js wiring): not the story stage's job
@@ -196,6 +206,10 @@ def server_play(upto):
     if "still closed" in o:  # BDS sometimes never opens its join port after a re-create: the bench's problem, not the agent's - one fresh retry
         sh(f"tools/worldkit/testserver.sh clean {ID}", 120); time.sleep(10); rc, o = sh(f"timeout 1200 tools/worldkit/testserver.sh start {ID} --fresh", 1300); SERVER["built"] = h
     if "scripts do not load" in o or "open." not in o: return ["test server: " + short(o[-1500:], 1500)]
+    # the same check as the final verify (verify.sh): script errors while the world is built (2026-12-07 terem wf#6: a structure
+    # function threw at y -65 from step 0 on; every step gate passed and only the final verify failed, 60 minutes later)
+    _, errs = sh(f"docker logs mc-{ID}-test 2>&1 | grep -a -E '\\[Scripting\\].*(Error|error)|NOT placed' | grep -v Profiler | tail -10")
+    if errs.strip(): return ["test server - script errors in its log (the final verify fails on them too): " + short(errs.strip(), 1500)]
     rc, o = sh(f"tools/worldkit/bot.sh start {PORT} 2>&1 | tail -1", 300)
     if "joined" not in o and "already" not in o: return ["bot did not join: " + o[-300:]]
     sh("tools/worldkit/mc.sh effect TestBot resistance 99999 255 true", 30)
@@ -352,9 +366,9 @@ structures.js (готов, не менять; id наборов MARKERS, бар�
         return f"""{RULES}
 
 ЭТАП: шаг «{s['short']}» ({s['id']}, {s['mechanic']}) — номер {i + 1} из {len(STEPS)}. В story.js это шаг {flat[k][0] if k is not None else '?'}.
-{"1. Напиши модуль " + SC + "/step_" + s["id"] + ".js: export function done() — true, когда игроки сделали шаг (по их действиям: нажатия, где стоят, попадания, найденные метки state().got); export const HANDLERS = {} — обработчики групп fixtures этого шага (группы из structures.js; имя группы уникально); export const TICKS = [] — функции раз в секунду; export function init() (по желанию). Пока шаг не активен (step()?.flag !== \"" + s["flag"] + "\"), ничего не засчитывай. Прогресс — setFlagProgress(\"" + s["flag"] + "\", \"1/3\"), звук и частицы на каждый успех. Соло: если игрок один (everyone().length === 1), шаг проходим одним. Флаг шага ставит mechanics.js (его пишет стенд) по твоему done() — сам setFlag для флага шага не вызывай." if need_mod else "1. Кода механики этому шагу не нужно (" + ("talk с choices в story.js" if s["mechanic"] in ("M6", "M18") else "бой — движок") + "); " + ("модуль " + SC + "/step_" + s["id"] + ".js нужен только для: " + ", ".join(extra) if extra else "модуль не пиши") + "."}
-{("   Этот шаг владеет флагами " + ", ".join(extra) + ": export const flags = { " + ", ".join(f'{f}: () => <условие>' for f in extra) + " } — mechanics.js поставит флаг, когда условие станет true (например, когда шаг " + s["id"] + " сделан: hasFlag(\"" + s["flag"] + "\") или бой выигран).") if extra else ""}
-{("   Бой-охрана " + ", ".join(fights) + ": запусти startFight(\"<id>\") (combat.js) один раз, когда игрок подходит к охраняемому месту, пока шаг активен (запомни в mem()).") if any(v.get("trigger") == "manual" for v in fights.values()) else ""}
+{"1. Напиши модуль " + SC + "/step_" + s["id"] + '.js: export function done() — true, когда игроки сделали шаг (по их действиям: нажатия, где стоят, попадания, найденные метки state().got); export const HANDLERS = {} — обработчики групп fixtures этого шага (группы из structures.js; имя группы уникально); export const TICKS = [] — функции раз в секунду; export function init() (по желанию). Пока шаг не активен (step()?.flag !== "' + s["flag"] + '"), ничего не засчитывай. Прогресс — setFlagProgress("' + s["flag"] + '", "1/3"), звук и частицы на каждый успех. Соло: если игрок один (everyone().length === 1), шаг проходим одним. Флаг шага ставит mechanics.js (его пишет стенд) по твоему done() — сам setFlag для флага шага не вызывай.' if need_mod else "1. Кода механики этому шагу не нужно (" + ("talk с choices в story.js" if s["mechanic"] in ("M6", "M18") else "бой — движок") + "); " + ("модуль " + SC + "/step_" + s["id"] + ".js нужен только для: " + ", ".join(extra) if extra else "модуль не пиши") + "."}
+{("   Этот шаг владеет флагами " + ", ".join(extra) + ": export const flags = { " + ", ".join(f'{f}: () => <условие>' for f in extra) + " } — mechanics.js поставит флаг, когда условие станет true (например, когда шаг " + s["id"] + ' сделан: hasFlag("' + s["flag"] + '") или бой выигран).') if extra else ""}
+{("   Бой-охрана " + ", ".join(fights) + ': запусти startFight("<id>") (combat.js) один раз, когда игрок подходит к охраняемому месту, пока шаг активен (запомни в mem()).') if any(v.get("trigger") == "manual" for v in fights.values()) else ""}
 2. Напиши tools/play/{i:02d}_{s['id']}.sh — действия бота за этот шаг (команды play.sh: site, walk, tpto, stand, press, talk, answer, arrow, winfight, sleep; второй бот для кооператива: tools/worldkit/bot.sh start {PORT} Bot2 и [bot] в командах). Перед твоим фрагментом сюжет на шаге {prev}, после него должен быть на {after}: если между ними есть talk-шаги, сделай и их. Без expect и summary (их добавит стенд). Играй как игрок: без dbg.sh flag/set/next/win и mc.sh setblock/fill/give; arrow — только с 8+ блоков от мишени.
 Проверка стенда: lint, сверка с планом, затем сервер: прохождение всех шагов до этого включительно.
 
@@ -449,11 +463,19 @@ export const TALK = {{}};
     mechanics()
 
 def strip_texts(src):  # story.js without its Russian texts: to check that the texts stage changed only texts
-    return re.sub(r'"(?:[^"\\]|\\.)*[А-Яа-яЁё](?:[^"\\]|\\.)*"|`[^`]*[А-Яа-яЁё][^`]*`', '"T"', src)
+    s = re.sub(r'"(?:[^"\\]|\\.)*[А-Яа-яЁё](?:[^"\\]|\\.)*"|`[^`]*[А-Яа-яЁё][^`]*`', '"T"', src)
+    # paragraphs of the intro / victory text may be added or removed (2026-12-07 terem wf#6: one more intro line failed 3 times);
+    # not in choices or any other list: there an index or a count means something
+    return re.sub(r'\b(intro|victory)(\s*:\s*\[)\s*(?:"T"\s*,?\s*)+\]', r'\1\2"T"]', s)
+def struct_diff(a, b):
+    """The first lines where story.js changed besides its texts, for the texts agent (it can't see what the check sees)."""
+    import difflib
+    d = [l for l in difflib.unified_diff(a.split("\n"), b.split("\n"), "before", "now", n=0, lineterm="") if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+    return "\n".join(l[:200] for l in d[:8])
 
 HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS"]}, "fights": {"structures": [r"the arena is open"]},
            # selftest on the server: a barrier's blocks differ from its start state = structures.js builds over it (2026-12-07 terem r5)
-           "step": {"structures": [r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start"]}}
+           "step": {"structures": [r"structure at x=\d+ failed", r"fixture \w+: players can't walk to it", r"fixture \w+: target at .* is covered", r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start"]}}
 HANDOFFS = [0]
 def run_stage(name, i=None):
     allowed = {"map": [rf"{SC}/map\.js"], "structures": [rf"{SC}/structures\.js"], "story": [rf"{SC}/story\.js"], "fights": [rf"{SC}/story\.js"], "texts": [rf"{SC}/story\.js"],
@@ -463,7 +485,9 @@ def run_stage(name, i=None):
             "texts": None}[name]
     before_struct = strip_texts(rd(SC + "/story.js")) if name == "texts" else None
     if name == "texts":
-        gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings"] if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
+        gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings. "
+                          "Changed (texts shown as \"T\"; - before, + now):\n" + struct_diff(before_struct, strip_texts(rd(SC + "/story.js")))]
+                         if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
     fails, tried = [], []
     BASE.clear()
     if name == "structures": BASE.update(norm(l) for l in lint()[0])  # what the skeletons leave is not this stage's fault
@@ -476,15 +500,29 @@ def run_stage(name, i=None):
         if not fails: return True
         # a FAIL whose cause is in an earlier stage's file goes back to that stage's agent (2026-12-06 sadko: "the arena is open"
         # came from a hole in the ring in structures.js; the story agent may not edit it and failed 3 times)
-        back = [f for f in fails if any(re.search(pt, f) for pt in HANDOFF.get(name, {}).get("structures", []))]
+        # plan lines the structures stage owns (STRUCT_PATS) go back too, from any later stage (2026-12-07 terem v7c: the structures
+        # agent of a handoff moved an M8 target where players can walk; the step agent failed 3 times on "target ... reached on foot")
+        back = [f for f in fails if any(re.search(pt, f) for pt in HANDOFF.get(name, {}).get("structures", []))
+                or (name != "structures" and f.startswith("FAIL plan") and any(re.search(pt, f) for pt in STRUCT_PATS))]
         if back and HANDOFFS[0] < 3:
             HANDOFFS[0] += 1
             why = short(rd(f"{R}/stages/{label}-{n}/report.md").strip(), 1500)
             text = fixer("structures", prompt("structures"), back + ([f"Агент этапа {name} разобрался в причине:\n{why}"] if why else []), [], HANDOFFS[0] + 1)
+            lint_before = {norm(l) for l in lint()[0]}
             agent(f"{label}-to-structures", HANDOFFS[0], text, [rf"{SC}/structures\.js"], MINUTES["structures"])
-            f2 = gate_structures(); fails = gate()
-            log(stage=label, attempt=n, event="handoff to structures", ok=not fails, structures_ok=not f2, fails=[short(f, 500) for f in fails[:8]])
-            if not fails: return True
+            f2 = handoff_broke(lint_before, i); fails = gate()
+            # the handoff must not break the structures stage's own check (2026-12-07 terem v7c: it did, and the step still counted),
+            # nor anything that passed before it (2026-12-07 terem wf#5: fixing two buttons, it put a campfire and moss into two NPCs'
+            # spots; those lines name story.js, the step agent may not edit it and failed 3 times)
+            while f2 and HANDOFFS[0] < 3:
+                HANDOFFS[0] += 1
+                text = fixer("structures", prompt("structures"), ["Твоя прошлая правка structures.js сломала то, что до неё проходило. "
+                             "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:"] + f2, [], HANDOFFS[0] + 1)
+                agent(f"{label}-to-structures", HANDOFFS[0], text, [rf"{SC}/structures\.js"], MINUTES["structures"])
+                f2 = handoff_broke(lint_before, i); fails = gate()
+            log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
+            if not fails and not f2: return True
+            fails = fails + [f for f in f2 if f not in fails]
         rep = f"{R}/stages/{label}-{n}/report.md"
         tried.append(f"- попытка {n}: " + short(rd(rep).strip(), 400).replace("\n", " "))
     return False

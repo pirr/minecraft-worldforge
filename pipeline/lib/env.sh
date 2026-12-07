@@ -46,6 +46,11 @@ export WF_MODEL_WRITER=${WF_MODEL_WRITER:-$WF_MODEL_PLANNER}     # sheets and bo
 export WF_MODEL_REVIEW=${WF_MODEL_REVIEW:-$WF_MODEL_PLANNER}     # plan/world reviewer and the stuck-agent reviewer
 export WF_THINKING_BUILDER=${WF_THINKING_BUILDER:-low}
 export WF_THINKING_PLANNER=${WF_THINKING_PLANNER:-high}
+# the agent's model list follows .env: regenerate it when .env is newer (2026-12-07: a stale list from the tests sent every
+# agent call to 127.0.0.1:59999 and the planner failed three times in 30 seconds)
+if [ -f "$WF_ROOT/.env" ] && [ -n "$WF_MODEL_BUILDER" ] && { [ ! -f "$PI_CODING_AGENT_DIR/models.json" ] || [ "$WF_ROOT/.env" -nt "$PI_CODING_AGENT_DIR/models.json" ]; }; then
+  python3 "$WF_ROOT/pipeline/lib/gen-models.py" >/dev/null || echo "env.sh: could not regenerate the agent's model list (pipeline/lib/gen-models.py)" >&2
+fi
 
 # world being built (set per build by build-world.sh; defaults only for tools run by hand)
 export PB_ID=${PB_ID:-terem} PB_NAME=${PB_NAME:-Terem} PB_PFX=${PB_PFX:-trm}

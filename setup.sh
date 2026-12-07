@@ -181,8 +181,22 @@ check_install() {
   echo; echo "Installation:"
   [ -f .env ] && ok ".env ($(grep -E '^WF_PROVIDER=' .env | cut -d= -f2), builder $(grep -E '^WF_MODEL_BUILDER=' .env | cut -d= -f2))" || bad ".env missing - run ./setup.sh"
   [ -x "$WF_HOME/bin/pi" ] && ok "pi agent" || bad "pi agent not installed - run ./setup.sh"
-  [ -f "$WF_HOME/pi-agent/models.json" ] && ok "agent model list" || bad "agent model list missing - run ./setup.sh"
+  if [ ! -f "$WF_HOME/pi-agent/models.json" ]; then bad "agent model list missing - run ./setup.sh"
+  elif python3 -c "
+import json,sys,re
+e={}
+for l in open(sys.argv[2]):
+    m=re.match(r'\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)',l)
+    if m: e.setdefault(m.group(1),m.group(2).strip().strip('\'\"'))
+m=json.load(open(sys.argv[1]))['providers']['wf']; ids={x['id'] for x in m['models']}
+sys.exit(0 if m.get('baseUrl','').rstrip('/')==e.get('WF_BASE_URL','').rstrip('/') and e.get('WF_MODEL_BUILDER') in ids else 1)" "$WF_HOME/pi-agent/models.json" "$ROOT/.env" 2>/dev/null
+  then ok "agent model list"; else bad "agent model list does not match .env (URL or model) - run: python3 pipeline/lib/gen-models.py"; fi
   [ -x "$WF_HOME/venv/bin/uvicorn" ] && ok "web UI" || warn "web UI not installed"
+  # the pipeline runs with the venv's python when there is one (lib/env.sh puts it first on PATH): every file must compile with it
+  # (2026-12-07: staged.py used 3.12 f-string syntax, the venv had 3.11, and a staged build failed after the 8-minute planner)
+  local py=python3; [ -x "$WF_HOME/venv/bin/python" ] && py=$WF_HOME/venv/bin/python
+  local bad_py; bad_py=$(for f in pipeline/*.py pipeline/*/*.py studio/*.py; do [ -f "$f" ] && { "$py" -c "import ast,sys;ast.parse(open(sys.argv[1]).read())" "$f" 2>/dev/null || echo "$f"; }; done)
+  [ -z "$bad_py" ] && ok "pipeline compiles with $("$py" -V 2>&1)" || bad "these files do not compile with $("$py" -V 2>&1): $(echo $bad_py)"
   [ -f engine/docs/worldbuilding/reference/vanilla/mojang-blocks.json ] && ok "reference data" || warn "reference data missing: lint cannot check block/item ids"
   docker image inspect itzg/minecraft-bedrock-server:latest >/dev/null 2>&1 && ok "bedrock server image" || warn "bedrock server image not pulled yet (first build pulls it)"
 }

@@ -174,6 +174,14 @@ async function selfTest() {
     }
     for (const m of MARKERS) if (inside(m.x)) ok(id(m) === m.block, `marker ${m.id}: ${id(m)} at ${m.x} ${m.y} ${m.z} (want ${m.block})`);
     for (const f of FIXTURES) if (inside(f.x)) ok(id(f) === f.block, `fixture ${f.id}: ${id(f)} at ${f.x} ${f.y} ${f.z} (want ${f.block})`);
+    // a target is hit by arrows: nothing may stand on it (2026-12-07 terem: a fence post was built over a target on lower ground,
+    // every arrow stuck in the fence; play.sh arrow drops its arrow from 28 blocks straight above the target)
+    for (const f of FIXTURES) {
+      if (!inside(f.x) || f.block !== "minecraft:target") continue;
+      let over = null; const fy = Math.floor(f.y);
+      for (let y = fy + 1; y <= fy + 28 && !over; y++) { const t = id({ x: f.x, y, z: f.z }); if (t && t !== "minecraft:air") over = [y, t]; }
+      ok(!over, `fixture ${f.id}: target at ${f.x} ${fy} ${f.z} is covered - ${over?.[1]} at y ${over?.[0]} above it (an arrow must reach it from above: put the target on top of its post, nothing over it)`);
+    }
     const standable = (pos, what) => {
       const below = id({ x: Math.floor(pos.x), y: pos.y - 1, z: Math.floor(pos.z) });
       const at = id({ x: Math.floor(pos.x), y: pos.y, z: Math.floor(pos.z) });

@@ -83,6 +83,9 @@ export function fill(a, b, block, opts) {
   ow().fillBlocks(new BlockVolume(lo, hi), block, opts);
 }
 export function setBlock(p, block) {
+  // like fill: blocks outside the world height are skipped, not an error (2026-12-07 terem: a post from 3 below a pond's
+  // bottom reached y -65, getBlock threw and the whole structure function stopped after its first post)
+  if (p.y < -64 || p.y > 319) return true;
   const b = ow().getBlock(p);
   if (!b) return false;
   if (typeof block === "string") b.setType(block);
