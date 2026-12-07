@@ -19,6 +19,20 @@ const NO_ENGINE = process.env.GUARD_NO_ENGINE === "1";
 const ENGINE = "(bossmoves|build|campaign|combat|debug|gen|geo|hooks|main|menus|noise|styles|switchpath|util)\\.js";
 const ENGINE_PATH = new RegExp(`(scripts/${ENGINE}$)|tools/worldkit/template/`);
 const ENGINE_READ = new RegExp(`\\b(cat|head|tail|sed|less|more|grep|egrep|rg|awk|nl|bat|tac|cut|view|strings|od|xxd|python3?|node\\s+-e|perl)\\b[^|;&\\n]*(scripts/${ENGINE}\\b|(^|[\\s'"/])${ENGINE}(\\s|$|['"])|tools/worldkit/template\\b)`);
+// 2026-12-07 sadko: an agent copied build.js to /tmp/gl and read that. A copy of an engine file keeps its name (cp x/build.js dir/
+// is how agents import it in a probe); a copy under another name, dd, or base64 of it is blocked.
+const engineRenamed = (cmd: string): boolean => cmd.split(/[;&|\n]+/).some((part) => {
+  const t = part.trim().split(/\s+/);
+  const i = t.findIndex((w) => /^(cp|mv|ln|install|rsync|dd|base64|gzip|zip|tar|xxd|iconv|tr)$/.test(w));
+  if (i < 0) return false;
+  const args = t.slice(i + 1).filter((w) => !w.startsWith("-"));
+  const eng = args.filter((w) => new RegExp(`(^|/)${ENGINE}$`).test(w) || /tools\/worldkit\/template\b/.test(w) || new RegExp(`if=\\S*${ENGINE}`).test(w));
+  if (!eng.length) return false;
+  if (!/^(cp|mv|ln|install|rsync)$/.test(t[i])) return true;
+  const dest = args[args.length - 1];
+  if (eng.includes(dest)) return false;
+  return !(dest.endsWith("/") || eng.every((e) => dest.endsWith("/" + e.split("/").pop()) || dest === e.split("/").pop()) || /^\.?\w*\/?$/.test(dest) && args.length > 2);
+});
 const ENGINE_WHY = "reading the engine sources is blocked in this bench - tools/worldkit/API.md lists every export you can import, with its comment (grep it), and the guide explains the engine; your own files map.js, structures.js, story.js, mechanics.js are open";
 
 // a run without its own port, cache, world id or workspace is misconfigured: then every tool call is blocked
@@ -75,7 +89,7 @@ export default function (pi: ExtensionAPI) {
     else if (isToolCallEventType("bash", event)) {
       const cmd = event.input.command ?? "";
       for (const [re, why] of BASH_RULES) if (re.test(cmd)) { reason = why; break; }
-      if (!reason && NO_ENGINE && ENGINE_READ.test(cmd)) reason = ENGINE_WHY;
+      if (!reason && NO_ENGINE && (ENGINE_READ.test(cmd) || engineRenamed(cmd))) reason = ENGINE_WHY;
       if (!reason && homeEscape(cmd))
         reason = /\.cache\/worldkit/.test(cmd) && !cmd.includes(CACHE.replace(HOME, ""))
           ? `that worldkit cache belongs to other servers - this run's cache is ${CACHE} (bot log: ${CACHE}/bot-TestBot.log)`
