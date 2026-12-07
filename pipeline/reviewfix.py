@@ -4,7 +4,8 @@
 The slot is clean after score.sh: the world is restored from world.tar.gz (new-world.sh for the service, then the run's files).
 single builder : one fix session of a builder agent with the issues (pi, guard, verifygate, 40 min, must end VERIFY PASS);
 staged : staged.py --only <stages with issues> with REVIEW_NOTES (each stage's agent gets its issues), then its final verify.
-Then score.sh again (score-before-review.json kept) and a second world review (review-world-2.json)."""
+Then score.sh again (score-before-review.json kept) and a second world review (review-world-2.json).
+If the check got worse (e.g. PASS -> BUILDS), the world before the fix is put back and there is no second review."""
 import glob, json, os, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")); import wfenv  # noqa: E402
 P = V = os.path.dirname(os.path.abspath(__file__))
@@ -51,8 +52,20 @@ else:
                        cwd=S, env=genv, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     open(d + "/report.md", "w").write(r.stdout); open(d + "/stderr.txt", "w").write(r.stderr[-20000:])
 log(event="fix agents done", minutes=round((time.time() - t0) / 60, 1))
-for f in ("score.json", "review-auto.txt", "lint-final.txt", "playthrough.sh", "world.tar.gz"):
+FILES = ("score.json", "review-auto.txt", "lint-final.txt", "playthrough.sh", "world.tar.gz")  # the result of a build
+for f in FILES:
     if os.path.exists(f"{R}/{f}"): shutil.copy(f"{R}/{f}", f"{R}/{f.replace('.', '-before-review.', 1)}")
 r = subprocess.run([f"{P}/score.sh", R], env=env, capture_output=True, text=True); open(R + "/rescore-after-review.txt", "w").write(r.stdout[-4000:] + r.stderr[-2000:])
 sc = json.load(open(R + "/score.json")); log(event="rescored", verdict=sc.get("verdict"), playthrough=sc.get("checks", {}).get("playthrough"))
+# a fix that made the world worse is not kept: the world before it comes back (2026-12-07 terem: PASS -> BUILDS, 2 of 8
+# playthrough steps). The fixed world stays as *-after-review.* for evidence; no second review of a world that is not kept.
+RANK = ["PASS", "PLAYABLE-UNTESTED", "BUILDS", "BROKEN", "TEMPLATE ONLY", "NOTHING"]  # INFRA: unknown, the fix is not kept
+rank = lambda v: RANK.index(v) if v in RANK else len(RANK)
+before = json.load(open(R + "/score-before-review.json")).get("verdict")
+if rank(sc.get("verdict")) > rank(before):
+    for f in FILES:
+        b = f"{R}/{f.replace('.', '-before-review.', 1)}"
+        if os.path.exists(f"{R}/{f}"): shutil.copy(f"{R}/{f}", f"{R}/{f.replace('.', '-after-review.', 1)}")
+        if os.path.exists(b): shutil.copy(b, f"{R}/{f}")
+    log(event="rolled back", verdict=before, fixed_verdict=sc.get("verdict")); sys.exit(0)
 r = subprocess.run(["python3", f"{V}/reviewer.py", "world", R], env=env, capture_output=True, text=True); log(event="second review", out=r.stdout.strip()[-400:])
