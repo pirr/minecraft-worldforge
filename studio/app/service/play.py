@@ -104,6 +104,7 @@ class PlayService:
                 job.params["lan_name"] = m.group(1)
             job.message = f"сервер запущен: в сети ищите «{m.group(1)}» (порт {self.ctx.settings.play_port})" if m \
                 else "сервер запущен"
+            job.message += lan_note(tail)
         else:
             job.state = JobState.FAILED
             job.message = "сервер не запустился: " + (tail.splitlines()[-1] if tail else "нет вывода")
@@ -119,3 +120,18 @@ def world_id_of(ctx: Ctx, run_path: str) -> str | None:
     except Exception:
         return None
     return None
+
+
+def lan_note(log: str) -> str:
+    """What play-world.sh did about LAN discovery (UDP 7551: consoles see only the server holding it)."""
+    notes = []
+    for line in log.splitlines():
+        if (m := re.match(r"stopped (\S+): it held LAN discovery", line)):
+            notes.append(f"остановлен {m.group(1)}: он занимал поиск по сети (вернуть: docker start {m.group(1)})")
+        elif (m := re.match(r"warning: LAN discovery is held by (\S+), the test server of the running build", line)):
+            notes.append(f"поиск по сети занят тестовым сервером идущей сборки ({m.group(1)}): приставка увидит этот мир, "
+                         "когда сборка закончит проверку — тогда запустите его снова")
+        elif line.startswith(("WARNING: consoles will not see", "warning: LAN discovery")):
+            notes.append("приставка может не увидеть мир: " + line.split(": ", 1)[1])
+    return "".join(". " + n for n in dict.fromkeys(notes))
+

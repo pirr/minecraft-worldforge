@@ -113,7 +113,7 @@ function renderStatusPage(s) {
   const box = $("#st");
   if (!box) return;
   const units = s.units.length
-    ? `<table><tr><th>Юнит</th><th>Что</th></tr>${s.units.map((u) => `<tr><td class="mono">${esc(u.name)}</td><td>${KIND_RU[u.kind]}</td></tr>`).join("")}</table>`
+    ? `<table><tr><th>Юнит</th><th>Что</th></tr>${s.units.map((u) => `<tr><td class="mono">${esc(u.name)}</td><td>${KIND_RU[u.kind]}${u.run_dir ? ` <a class="mono" href="#/world/${encodeURIComponent(u.run_dir)}">${esc(u.run_dir)}</a>` : ""}${unitStage(u)}</td></tr>`).join("")}</table>`
     : `<p class="muted">Ничего не идёт.</p>`;
   const jobs = s.active_jobs.length ? `<table>${s.active_jobs.map(jobLine).join("")}</table>` : "";
   const p = s.play;
@@ -340,6 +340,9 @@ async function pageJobs() {
   pollStatus();
 }
 const ago = (t) => { if (!t) return ""; const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+// a build's stage and its agent's last action (also for builds started in a terminal or by a queue)
+const unitStage = (u) => (u.stage ? `<div><b>${esc(u.stage)}</b>${u.stage_detail ? ` <span class="muted">— ${esc(u.stage_detail)}</span>` : ""}</div>` : "")
+  + (u.now ? `<div class="muted mono">${esc(u.now)}</div>` : "");
 // all active pibench-* / worldstudio-* units, the studio's and others' (view only: stop is on the job page, own jobs only)
 function renderHostNow(s) {
   const box = $("#hostnow");
@@ -349,7 +352,7 @@ function renderHostNow(s) {
     ${s.units.map((u) => `<tr>
       <td class="mono">${esc(u.name)}</td>
       <td>${u.job_id ? `<a href="#/job/${u.job_id}">мастерская</a>` : "не мастерской"}</td>
-      <td>${KIND_RU[u.kind]} <span class="muted mono" title="${esc(u.description)}">${esc(u.what)}</span></td>
+      <td>${KIND_RU[u.kind]} <span class="muted mono" title="${esc(u.description)}">${esc(u.what)}</span>${unitStage(u)}</td>
       <td class="muted" title="${u.since ? esc(fmtTime(u.since)) : ""}">${ago(u.since)}</td>
       <td>${u.run_dir ? `<a class="mono" href="#/world/${encodeURIComponent(u.run_dir)}">${esc(u.run_dir)}</a>` : `<span class="muted">—</span>`}</td></tr>`).join("")}
     </table>${s.busy_reason ? `<p class="hint">${esc(s.busy_reason)}</p>` : ""}
@@ -378,7 +381,10 @@ async function pageJob(id) {
     const rows = [["Начато", fmtTime(j.created)]];
     if (j.kind === "build") rows.push(["Лист", `<a href="#/sheet/${encodeURIComponent(j.params.sheet)}">${esc(j.params.sheet)}</a>`], ["Имя / префикс", `${esc(j.params.name)} / ${esc(j.params.prefix)}`], ["Строитель", j.params.builder === "staged" ? "пошагово" : "одиночка"]);
     if (j.kind === "sheet") rows.push(["Источник", SRC_RU[j.params.source] + (j.params.mechanics?.length ? " · механики " + j.params.mechanics.join(", ") : "")]);
-    if (p) rows.push(["Стадия", `<b>${esc(p.stage)}</b> ${p.stage_detail ? `<span class="muted">${esc(p.stage_detail)}</span>` : ""}`], ["Минут", p.minutes]);
+    if (p) rows.push(["Стадия", `<b>${esc(p.stage)}</b> ${p.stage_detail ? `<span class="muted">— ${esc(p.stage_detail)}</span>` : ""}`]);
+    if (p && p.now) rows.push(["Сейчас", `<span class="mono">${esc(p.now)}</span>${p.now_ago != null ? ` <span class="muted">(${p.now_ago < 1 ? "только что" : Math.round(p.now_ago) + " мин назад"})</span>` : ""}`]);
+    if (p) rows.push(["Минут", p.minutes]);
+    if (p && p.timeline.length) rows.push(["Ход", p.timeline.map((x, i) => `<div class="${i === p.timeline.length - 1 && j.active ? "" : "muted"}">${esc(x.t)} · ${esc(x.text)}</div>`).join("")]);
     if (j.message) rows.push(["Итог", esc(j.message)]);
     $("#info").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     if (p && p.stages.length) {

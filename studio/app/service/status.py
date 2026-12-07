@@ -5,7 +5,8 @@ import re
 import threading
 from typing import Optional
 
-from ..domain import ActiveUnit, CpuStatus, GpuStatus, HostStatus, PlayServer, Refused, StrataStatus, UnitKind
+from ..domain import (ActiveUnit, CpuStatus, GpuStatus, HostStatus, NotFound, PlayServer, Refused, StrataStatus,
+                      UnitKind)
 from .context import Ctx
 
 BUILD_UNIT = "build"     # job names of pipeline/lib/bg.sh (the same as ./wf build/sheet --bg)
@@ -41,6 +42,7 @@ class StatusService:
         self.ctx = ctx
         self.jobs = jobs           # JobsService, set by the wiring (for active_jobs)
         self.worlds = None         # WorldsService, set by the wiring (the run a unit is building)
+        self.builds = None         # BuildsService, set by the wiring (where a build unit is)
         self._cache: tuple[float, HostStatus] | None = None
         self._lock = threading.Lock()
 
@@ -63,6 +65,12 @@ class StatusService:
                         a.job_id, a.run_dir = job.id, job.run_dir
                     if not a.run_dir and a.since and self.worlds and kind in (UnitKind.BENCH, UnitKind.BUILD):
                         a.run_dir = self.worlds.run_in_progress(a.since)
+                    if kind == UnitKind.BUILD and a.run_dir and self.builds:
+                        try:
+                            bp = self.builds.progress(a.job_id) if a.job_id else self.builds.run_progress(a.run_dir)
+                            a.stage, a.stage_detail, a.now = bp.stage, bp.stage_detail, bp.now
+                        except (OSError, ValueError, NotFound):
+                            pass
                 out.append(a)
         return out
 

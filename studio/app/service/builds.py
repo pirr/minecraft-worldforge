@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from datetime import datetime
 
 from ..domain import (BuildProgress, BuildRequest, BuildSuggestion, Invalid, Job, JobKind, JobState, NotFound,
                       Refused)
@@ -21,6 +22,14 @@ TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъы�
                     ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t",
                      "u", "f", "kh", "ts", "ch", "sh", "sch", "", "y", "", "e", "yu", "ya"]))
 
+MARK_RX = re.compile(r"^== (\d\d:\d\d:\d\d) (.+)$", re.M)
+CHECK_RX = re.compile(r"^===== (.+?) \(\d\d:\d\d:\d\d\)$", re.M)
+AGENT_DIR_RX = re.compile(r"^(.+)-(\d+)$")
+CHECK_RU = {"lint": "lint мира", "geocheck": "геометрия: маршруты и высоты", "lines": "размер скриптов",
+            "testserver": "запуск чистого тестового сервера", "build log": "журнал сервера: ошибки постройки",
+            "bot": "бот заходит на сервер", "selftest": "selftest мира",
+            "agent playthrough (one bot)": "бот проходит мир по сценарию", "state after": "где остановился бот",
+            "reset": "сброс мира и повторный selftest", "cleanup": "уборка"}
 STAGE_RU = {"map": "карта", "structures": "постройки", "npcs": "жители", "texts": "тексты", "mechanics": "механики",
             "fights": "бои", "story": "сюжет", "finale": "финал", "test": "проверка", "playthrough": "прохождение"}
 
@@ -143,6 +152,9 @@ class BuildsService:
             self.jobs.update(job)
 
     def progress(self, job_id: str) -> BuildProgress:
+        """Where the build is now. The phases come from the "== HH:MM:SS <phase>" lines build-world.sh writes to the
+        job log; inside a phase, from the run folder: the stage agent running (stages/<label>-<n>/, events.jsonl),
+        its last tool call (session/*.jsonl), the section of the independent check (review-auto.txt)."""
         job = self.jobs.get(job_id)
         if job.kind != JobKind.BUILD:
             raise NotFound("Это не сборка")
@@ -150,39 +162,203 @@ class BuildsService:
         end = job.finished or self.ctx.infra.host.now()
         p = BuildProgress(job=job, stage="запуск", minutes=round((end - job.created) / 60, 1),
                           run_dir=job.run_dir)
+        text, _ = self.ctx.infra.files.read_from(job.log_path, job.log_offset, 2_000_000)
+        marks = [(m.group(1), m.group(2)) for m in MARK_RX.finditer(text)]
         if not job.run_dir:
+            p.timeline = [{"t": t, "text": phase_ru(m)} for t, m in marks]
             if not job.active:
                 p.stage = "не началась"
             return p
-        f = self.ctx.infra.files
         R = os.path.join(self.ctx.settings.runs_dir, job.run_dir)
-        if f.exists(os.path.join(R, "score.json")):
-            p.stage = "готово" if not job.active else "проверка и рецензия"
-            p.stage_detail = "вердикт: " + (read_verdict(f, R) or "?")
-        elif f.exists(os.path.join(R, "plan.json")) or f.exists(os.path.join(R, "launched-at.txt")):
-            p.stage = "сборка мира"
-            p.stage_detail = "пошагово" if job.params.get("builder") == "staged" else "один строитель"
-        else:
-            p.stage = "план: сценарист пишет план"
-            lt = os.path.join(R, "planner", "log.txt")
-            if f.exists(lt):
-                p.stage_detail = (f.read_text(lt).strip().splitlines() or [""])[-1]
-        sl = os.path.join(R, "staged.log")
-        if f.exists(sl):
-            for line in f.read_text(sl).splitlines():
-                try:
-                    ev = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(ev, dict) and "stage" in ev:
-                    p.stages.append({k: ev.get(k) for k in ("stage", "attempt", "event", "ok", "why", "min", "t")})
-            if p.stages and p.stage == "сборка мира":
-                last = p.stages[-1]
-                p.stage = f"сборка: {STAGE_RU.get(last['stage'], last['stage'])}"
-                p.stage_detail = f"попытка {last.get('attempt') or 1}, {last.get('event') or ''}".strip(", ")
-        if not job.active and job.state == JobState.STOPPED:
-            p.stage = "остановлено"
+        self._fill(p, R, marks, job.params.get("builder") == "staged")
+        if p.stage == "готово" and job.active and job.params.get("play_after"):
+            p.stage = "запуск игрового сервера"
+        if not job.active:
+            p.now, p.now_ago = "", None
+            if job.state == JobState.STOPPED:
+                p.stage = "остановлено"
+            elif p.stage != "готово":
+                v = read_verdict(self.ctx.infra.files, R)
+                p.stage, p.stage_detail = ("готово", "вердикт: " + v) if v else ("прервано", "на этапе: " + p.stage)
         return p
+
+    def run_progress(self, run_dir: str) -> BuildProgress:
+        """Where a build is that the studio did not start (./wf build in a terminal, a queue): only its run folder."""
+        R = os.path.join(self.ctx.settings.runs_dir, run_dir)
+        p = BuildProgress(job=None, stage="запуск", run_dir=run_dir)
+        variant = self.ctx.infra.files.read_text(os.path.join(R, "variant.txt")).strip() \
+            if self.ctx.infra.files.exists(os.path.join(R, "variant.txt")) else ""
+        self._fill(p, R, [], variant == "staged")
+        return p
+
+    def _fill(self, p: BuildProgress, R: str, marks: list[tuple[str, str]], staged: bool) -> None:
+        f = self.ctx.infra.files
+        if not marks:       # a build started outside the studio: build-world.sh also keeps its phases in the run
+            ph = os.path.join(R, "phases.txt")
+            marks = [(m.group(1), m.group(2)) for m in MARK_RX.finditer(f.read_text(ph))] if f.exists(ph) else []
+        p.timeline = [{"t": t, "text": phase_ru(m)} for t, m in marks]
+        if any(m.startswith("builder (staged)") for _, m in marks):
+            staged = True
+        p.stages = [{k: ev.get(k) for k in ("stage", "attempt", "event", "ok", "why", "min", "t")}
+                    for ev in self._events(R) if "stage" in ev]
+        last = marks[-1][1] if marks else self._phase_from_files(R)
+        if last.startswith(("planner", "plan ok", "reviewer: checking the plan")):
+            p.stage, p.stage_detail = "план", phase_ru(last)
+            if last.startswith("planner: writing") or last.startswith("planner: fixing"):
+                self._agent_now(p, os.path.join(R, "planner"))
+        elif last.startswith("builder"):
+            self._building(p, R, staged)
+        elif last.startswith("reviewer: checking the world"):
+            self._reviewing(p, R, staged)
+        elif last.startswith("done"):
+            p.stage, p.stage_detail = "готово", "вердикт: " + (read_verdict(f, R) or "?")
+
+    def _phase_from_files(self, R: str) -> str:
+        """A run of an older build-world.sh (no phases.txt): its phase from the files it has written."""
+        f = self.ctx.infra.files
+        has = lambda n: f.exists(os.path.join(R, n))
+        if has("review.log") or has("review-fix.jsonl") or has("review-world-1.json"):
+            return "reviewer: checking the world"
+        if has("launched-at.txt"):
+            return "builder"
+        if has("plan.json"):
+            return "reviewer: checking the plan" if has("plan-before-review.json") else "plan ok"
+        return "planner: writing the plan"
+
+    # ── progress: parts ──
+    def _events(self, base: str) -> list[dict]:
+        """staged.py's events of a run (or of its review fix in <run>/fix)."""
+        f = self.ctx.infra.files
+        return self._events_file(next((os.path.join(base, n) for n in ("events.jsonl", "staged.log")
+                                       if f.exists(os.path.join(base, n))), ""))
+
+    def _check(self, p: BuildProgress, R: str, title: str) -> bool:
+        """The independent check (score.sh) is running: which of its sections."""
+        f = self.ctx.infra.files
+        ra = os.path.join(R, "review-auto.txt")
+        if not f.exists(ra):
+            return False
+        secs = CHECK_RX.findall(f.read_text(ra))
+        p.stage = title
+        p.stage_detail = CHECK_RU.get(secs[-1], secs[-1]) if secs else "подготовка: архив мира, исходные инструменты"
+        if secs and secs[-1] == "cleanup":
+            p.stage_detail = "итог: покрытие листа и плана, вердикт"
+        return True
+
+    def _building(self, p: BuildProgress, R: str, staged: bool) -> None:
+        f = self.ctx.infra.files
+        p.stage = "сборка мира"
+        if f.exists(os.path.join(R, "exit-code.txt")) or f.exists(os.path.join(R, "review-auto.txt")):
+            if not self._check(p, R, "независимая проверка"):
+                p.stage, p.stage_detail = "независимая проверка", "подготовка"
+            return
+        if staged:
+            self._staged_now(p, R, "сборка")
+        else:
+            p.stage_detail = "один строитель пишет весь мир" + self._since(os.path.join(R, "launched-at.txt"))
+            self._agent_now(p, R)
+
+    def _reviewing(self, p: BuildProgress, R: str, staged: bool) -> None:
+        f = self.ctx.infra.files
+        ev = [e.get("event") for e in self._events_file(os.path.join(R, "review-fix.jsonl"))]
+        p.stage = "рецензия мира"
+        if not ev:
+            p.stage_detail = "рецензент читает мир и ставит оценки"
+        elif ev[-1] == "no fix needed":
+            p.stage_detail = "правок не нужно, завершение"
+        elif ev[-1] == "staged fix":
+            self._staged_now(p, os.path.join(R, "fix"), "доработка по рецензии")
+        elif ev[-1] == "fix agents done":
+            if not self._check(p, R, "повторная проверка после доработки"):
+                p.stage, p.stage_detail = "повторная проверка после доработки", "подготовка"
+        elif ev[-1] == "rolled back":
+            p.stage_detail = "доработка ухудшила мир — возвращён мир до неё"
+        elif ev[-1] == "rescored":
+            p.stage_detail = "рецензент читает мир после доработки"
+        else:
+            p.stage_detail = "завершение"
+        if not ev and f.exists(os.path.join(R, "review-fix", "session")):
+            p.stage, p.stage_detail = "доработка по рецензии", "строитель исправляет замечания"
+            self._agent_now(p, os.path.join(R, "review-fix"))
+
+    def _events_file(self, path: str) -> list[dict]:
+        f = self.ctx.infra.files
+        out = []
+        for line in (f.read_text(path).splitlines() if path and f.exists(path) else []):
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                out.append(ev)
+        return out
+
+    def _staged_now(self, p: BuildProgress, base: str, title: str) -> None:
+        """The staged builder: the newest stages/<label>-<n>/ is the agent of now; events.jsonl says if it ended."""
+        f = self.ctx.infra.files
+        events = self._events(base)
+        sd = os.path.join(base, "stages")
+        cur = None
+        for d in f.listdir(sd):
+            m = AGENT_DIR_RX.match(d)
+            st = f.stat(os.path.join(sd, d, "prompt.txt")) if m else None
+            if st and (cur is None or st.modified > cur[2]):
+                cur = (m.group(1), int(m.group(2)), st.modified, os.path.join(sd, d))
+        p.stage = title
+        if events and events[-1].get("event") in ("DONE", "STOP", "final verify", "TOTAL TIME CAP"):
+            p.stage_detail = "стадии закончены, итоги"
+            return
+        if cur is None:
+            p.stage_detail = "мир из шаблона"
+            return
+        label, n, t0, d = cur
+        p.stage = f"{title}: {stage_label_ru(label)}"
+        ended = any(e.get("stage") == label and e.get("attempt") == n and e.get("event") == "agent end" for e in events)
+        if not ended:
+            mins = max(0, round((self.ctx.infra.host.now() - t0) / 60))
+            p.stage_detail = f"попытка {n}, агент работает {mins} мин"
+            self._agent_now(p, d)
+            return
+        last = events[-1] if events else {}
+        if last.get("event") == "agent end":
+            p.stage_detail = f"попытка {n}: проверка этапа (lint, сверка с планом" + ("; бот проходит шаг на сервере)" if label.startswith("step") else ")")
+        elif last.get("ok") or (last.get("event") or "").startswith("stage failed"):
+            p.stage = f"{title}: итоговая проверка"
+            p.stage_detail = "весь мир на тестовом сервере (verify.sh, бот проходит до победы)"
+        else:
+            p.stage_detail = f"попытка {n}: {last.get('event', '')}"
+
+    def _since(self, path: str) -> str:
+        st = self.ctx.infra.files.stat(path)
+        return f", {max(0, round((self.ctx.infra.host.now() - st.modified) / 60))} мин" if st else ""
+
+    def _agent_now(self, p: BuildProgress, agent_dir: str) -> None:
+        """The last tool call in the agent's session (pi writes session/*.jsonl as it goes)."""
+        f = self.ctx.infra.files
+        sess = f.glob(os.path.join(agent_dir, "session", "*.jsonl"))
+        if not sess:
+            p.now = "агент запускается"
+            return
+        path = max(sess, key=lambda s: (f.stat(s).modified if f.stat(s) else 0))
+        st = f.stat(path)
+        text, _ = f.read_from(path, max(0, (st.size if st else 0) - 400_000), 400_000)
+        for line in reversed(text.splitlines()):
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            msg = ev.get("message") if isinstance(ev, dict) else None
+            if not isinstance(msg, dict) or msg.get("role") != "assistant":
+                continue
+            calls = [c for c in (msg.get("content") or []) if isinstance(c, dict) and c.get("type") == "toolCall"]
+            p.now = describe_call(calls[-1]) if calls else "агент думает / пишет ответ"
+            ts = ev.get("timestamp")
+            try:
+                p.now_ago = round((self.ctx.infra.host.now() - datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()) / 60, 1)
+            except (AttributeError, ValueError):
+                p.now_ago = None
+            return
+        p.now = "агент читает задание"
 
     def _finish(self, job: Job) -> None:
         self._attach_run(job)
@@ -205,3 +381,44 @@ def read_verdict(files, run_path: str) -> str | None:
         return json.loads(files.read_text(p)).get("verdict")
     except ValueError:
         return None
+
+
+def phase_ru(m: str) -> str:
+    """A "== <time> <phase>" line of build-world.sh in Russian."""
+    if m.startswith("planner: writing"):
+        return "сценарист пишет план"
+    if (x := re.match(r"planner: fixing the plan \(try (\d+)\)", m)):
+        return f"сценарист исправляет план (попытка {x.group(1)})"
+    if (x := re.match(r"plan ok in (\d+) s", m)):
+        return f"план прошёл проверку за {round(int(x.group(1)) / 60)} мин"
+    if m.startswith("reviewer: checking the plan"):
+        return "рецензент читает план"
+    if (x := re.match(r"builder \((\w+)\)", m)):
+        return "сборка мира: " + ("пошагово" if x.group(1) == "staged" else "один строитель")
+    if m.startswith("reviewer: checking the world"):
+        return "рецензия мира (и доработка, если нужна)"
+    if (x := re.match(r"done: verdict (\S+)", m)):
+        return f"готово: вердикт {x.group(1)}"
+    return m
+
+
+def stage_label_ru(label: str) -> str:
+    """staged.py labels: map, structures, story, step02-zvon, fights, texts, step02-zvon-to-structures."""
+    to_struct = label.endswith("-to-structures")
+    base = label[: -len("-to-structures")] if to_struct else label
+    if (m := re.match(r"^step(\d+)-(.+)$", base)):
+        name = f"шаг {int(m.group(1)) + 1} «{m.group(2)}»"
+    else:
+        name = STAGE_RU.get(base, base)
+    return name + (" → правка построек" if to_struct else "")
+
+
+def describe_call(c: dict) -> str:
+    """A tool call of the agent in a few words."""
+    name, args = c.get("name") or "?", c.get("arguments") or {}
+    if name == "bash":
+        cmd = re.sub(r"^cd \S+\s*(?:;|&&)\s*", "", str(args.get("command") or "")).strip().replace("\n", " ")
+        return "команда: " + (cmd[:160] + "…" if len(cmd) > 160 else cmd)
+    path = args.get("path") or args.get("file_path") or ""
+    verb = {"read": "читает", "write": "пишет", "edit": "правит"}.get(name, name)
+    return f"{verb} {os.path.basename(str(path))}".strip()

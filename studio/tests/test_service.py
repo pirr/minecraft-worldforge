@@ -170,22 +170,38 @@ def test_build_start_progress_finish(w):
 
     p = w.svc.builds.progress(job.id)
     assert p.run_dir is None and p.stage == "запуск"
-    # the run starts: planner
+    # the run starts: planner (the phases are the "== <time> <phase>" lines of build-world.sh in the job log)
+    log = os.path.join(w.settings.logs_dir, "build.log")
+    mark = lambda text: open(log, "a").write(text + "\n")
     R = "runs/1206-2100-world-khavro"
     w.write(f"{R}/planner/log.txt", "planner 1 exit 0\n")
+    mark("== 21:00:00 planner: writing the plan")
     p = w.svc.builds.progress(job.id)
-    assert p.run_dir == "1206-2100-world-khavro" and p.stage.startswith("план")
-    # staged build
+    assert p.run_dir == "1206-2100-world-khavro" and p.stage == "план" and p.stage_detail == "сценарист пишет план"
+    assert p.timeline == [{"t": "21:00:00", "text": "сценарист пишет план"}]
+    # staged build: the map agent is working; its last tool call is shown
     w.write(f"{R}/plan.json", "{}")
-    w.write(f"{R}/staged.log", json.dumps({"event": "new-world"}) + "\n" +
+    mark("== 21:03:00 builder (staged): building the world")
+    w.write(f"{R}/stages/map-1/prompt.txt", "…")
+    call = {"type": "toolCall", "name": "bash", "arguments": {"command": "cd /slot; node tools/worldkit/lint.mjs addon/x_bp"}}
+    w.write(f"{R}/stages/map-1/session/a.jsonl", json.dumps({"timestamp": "2026-12-06T21:05:00Z", "message": {"role": "assistant", "content": [call]}}) + "\n")
+    w.write(f"{R}/events.jsonl", json.dumps({"event": "new-world"}) + "\n")
+    p = w.svc.builds.progress(job.id)
+    assert p.stage == "сборка: карта" and p.stage_detail.startswith("попытка 1, агент работает")
+    assert p.now == "команда: node tools/worldkit/lint.mjs addon/x_bp"
+    # the agent ended: its stage check runs
+    w.write(f"{R}/events.jsonl", json.dumps({"event": "new-world"}) + "\n" +
             json.dumps({"stage": "map", "attempt": 1, "event": "agent end", "min": 2.7}) + "\n")
     p = w.svc.builds.progress(job.id)
-    assert p.stage == "сборка: карта" and p.stages[0]["stage"] == "map"
+    assert p.stage == "сборка: карта" and "проверка этапа" in p.stage_detail and p.stages[0]["stage"] == "map"
+    # the independent check
+    w.write(f"{R}/exit-code.txt", "0")
+    w.write(f"{R}/review-auto.txt", "\n===== lint (21:40:00)\n\n===== agent playthrough (one bot) (21:42:00)\n")
+    p = w.svc.builds.progress(job.id)
+    assert p.stage == "независимая проверка" and p.stage_detail == "бот проходит мир по сценарию"
     # log of this job only
-    with open(os.path.join(w.settings.logs_dir, "build.log"), "a") as f:
-        f.write("plan ok in 143 s\n")
     text, _ = w.svc.jobs.read_log(job.id)
-    assert text == "plan ok in 143 s\n"
+    assert text.startswith("== 21:00:00 planner")
     # done
     w.write(f"{R}/score.json", json.dumps({"verdict": "PASS"}))
     w.units.finish("build")
@@ -350,7 +366,14 @@ def test_status_details_of_host_units(w):
     w.units.run_unit("build", "/x/pipeline/build-world.sh sheets/t.txt terem2 Terem trm", since)
     [u] = w.svc.status.get(fresh=True).units
     assert u.what == "build-world.sh" and u.since == since and u.run_dir == "1206-2027-world-terem2"
-    assert u.job_id is None
+    assert u.job_id is None and u.stage == "план"
+    # its stage comes from the run: the phases build-world.sh keeps there, the stage agent of now
+    R = "runs/1206-2027-world-terem2"
+    w.write(f"{R}/phases.txt", "== 20:27:00 planner: writing the plan\n== 20:31:00 builder (staged): building the world\n")
+    w.write(f"{R}/stages/structures-2/prompt.txt", "…")
+    w.svc.status.invalidate()
+    [u] = w.svc.status.get(fresh=True).units
+    assert u.stage == "сборка: постройки" and u.stage_detail.startswith("попытка 2") and u.now == "агент запускается"
     # a studio build: the job points at it
     w.units.finish("build")
     job = w.svc.builds.start(_req())
@@ -396,3 +419,12 @@ def test_process_units_with_bg_sh(tmp_path, monkeypatch):
         _t.sleep(0.1)
     assert u.state("sheet").result == "success" and "hello" in open(log).read() and "done" in open(log).read()
     assert u.state("nothing") is None
+
+
+def test_play_lan_note():
+    from app.service.play import lan_note
+    log = ("stopped mc-sifstep-test: it held LAN discovery (consoles see one server at a time); start it again: docker start mc-sifstep-test\n"
+           "play server mc-teremplay-test is up: ...\n")
+    assert lan_note(log) == ". остановлен mc-sifstep-test: он занимал поиск по сети (вернуть: docker start mc-sifstep-test)"
+    assert "сборка закончит проверку" in lan_note("warning: LAN discovery is held by mc-sadko-test, the test server of the running build - ...")
+    assert lan_note("play server mc-x-test is up") == ""
