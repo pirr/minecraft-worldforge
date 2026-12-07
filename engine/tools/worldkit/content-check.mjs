@@ -1221,8 +1221,11 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   return finish();
   function finish() {
     const uniq = [...new Set(errs)];
-    for (const m of uniq.slice(0, 40)) fail(m);
-    if (uniq.length > 40) fail(`... and ${uniq.length - 40} more content problems`);
+    // WORLDKIT_MAX_PROBLEMS: the staged builder wants every line (2026-12-07 sadko: 57 lines, 40 of them "no HANDLERS" the
+    // structures gate skips; the agent saw only "... and 17 more" and the stage could not pass)
+    const cap = +process.env.WORLDKIT_MAX_PROBLEMS || 40;
+    for (const m of uniq.slice(0, cap)) fail(m);
+    if (uniq.length > cap) fail(`... and ${uniq.length - cap} more content problems`);
     if (!uniq.length) ok(`content: map, ${(st.STRUCTURES ?? []).length} structures (${rec.length} block writes), ${fixtures.length} fixtures, ${markers.length} markers, ${CHAPTERS?.length} chapters, ${SIDE.length} side quests - links and ids ok`);
     if (playtime) console.log(`note estimated playing time ${playtime}`);
     for (const n of switchNotes) console.log(`note ${n}`);

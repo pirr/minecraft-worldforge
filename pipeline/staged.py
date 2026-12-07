@@ -71,7 +71,7 @@ def lint(keep_pt=False):
     # where its lines are wanted (keep_pt: walk/stand targets of the step gates)
     hold = os.path.exists(f"{S}/{PT}") and not keep_pt
     if hold: os.rename(f"{S}/{PT}", f"{S}/{PT}.hold")
-    try: _, o = sh(f"node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)
+    try: _, o = sh(f"WORLDKIT_MAX_PROBLEMS=2000 node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)
     finally:
         if hold: os.rename(f"{S}/{PT}.hold", f"{S}/{PT}")
     if "failure(s)" not in o and "no failures" not in o and "PASS" not in o and "FAIL" not in o: return ["lint crashed: " + short(o, 800)], o
@@ -558,7 +558,7 @@ def run_stage(name, i=None):
 
 def final():
     mechanics(); playthrough(len(STEPS) - 1)
-    rc, o = sh(f"tools/worldkit/verify.sh {ID} {PFX}", 2700); open(f"{R}/stages/verify-final.txt", "w").write(o)
+    rc, o = sh(f"WORLDKIT_MAX_PROBLEMS=2000 tools/worldkit/verify.sh {ID} {PFX}", 2700); open(f"{R}/stages/verify-final.txt", "w").write(o)
     ok = "VERIFY PASS" in o
     log(event="final verify", ok=ok, last=o.strip().split("\n")[-1][:300])
     return ok
