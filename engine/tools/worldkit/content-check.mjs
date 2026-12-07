@@ -267,7 +267,10 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       const empty = new RegExp(`(HANDLERS\\s*\\.\\s*${g}\\s*=|\\b${g}\\s*:)\\s*\\(\\s*\\)\\s*=>\\s*\\{\\s*\\}`).test(mech);
       const real = new RegExp(`(HANDLERS\\s*\\.\\s*${g}\\s*=|\\b${g}\\s*:)\\s*(async\\s*)?\\((?!\\s*\\)\\s*=>\\s*\\{\\s*\\})`).test(mech.replace(/HANDLERS\s*\.\s*\w+\s*=\s*\(\.\.\.a\)\s*=>[^;\n]*/g, ""));
       const read = ids.some((id) => new RegExp(`["'\`]${id}["'\`]`).test(mech)) || new RegExp(`group\\s*===?\\s*["'\`]${g}["'\`]`).test(mech);
-      if (empty && !real && !read) E(`structures.js group "${g}" (${ids.join(", ")}): players press these, but HANDLERS.${g} is empty and no code reads them - pressing does nothing. Make them part of a step's mechanic (a real handler) or build them as decoration with at()/box(), not fixture()`);
+      // the staged builder's stub for a step not built yet (`HANDLERS.g = () => {}; // stub: ...`) is not that step's mechanic
+      // (2026-12-07 sadko r2: step 0 failed 3 times on the stub of the gates step's buttons)
+      const stub = new RegExp(`HANDLERS\\s*\\.\\s*${g}\\s*=\\s*\\(\\s*\\)\\s*=>\\s*\\{\\s*\\}\\s*;?\\s*//\\s*stub:`).test(mech);
+      if (empty && !real && !read && !stub) E(`structures.js group "${g}" (${ids.join(", ")}): players press these, but HANDLERS.${g} is empty and no code reads them - pressing does nothing. Make them part of a step's mechanic (a real handler) or build them as decoration with at()/box(), not fixture()`);
     }
   }
   for (const f of fixtures) {
