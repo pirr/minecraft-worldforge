@@ -5,7 +5,7 @@
 // would be lost outside the loaded slice, quest blocks buried in the ground.
 import { readFileSync, readdirSync, copyFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { checkSwitchPath, switchPathsOf } from "./switchcheck.mjs";
 
 const bare = (s) => String(s).replace(/^minecraft:/, "");
@@ -537,8 +537,8 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   const grids = new Map();
   // open: every barrier open (for measuring reachability; lint itself uses closed barriers);
   // "start": as the world starts - arena barriers (closed: false) open until their fight, the rest closed
-  const gridOf = (li, open = false) => {
-    const gk = `${li}${open === "start" ? "s" : open ? "o" : ""}`;
+  const gridOf = (li, open = false, okey = "") => {
+    const gk = `${li}${typeof open === "function" ? "f" + okey : open === "start" ? "s" : open ? "o" : ""}`;
     if (grids.has(gk)) return grids.get(gk);
     const Ld = L[li];
     const Y0 = geo.G - 12, NY = 64;
@@ -563,7 +563,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     }
     for (const b of Object.values(barriers)) {
       if (!b.boxes?.length) continue;
-      if (open === true || (open === "start" && b.closed === false)) { const ob = bare(b.openBlock ?? "air"); for (const [a, c] of b.boxes) put(a, c, /^(water|flowing_water)$/.test(ob) ? 2 : PASSABLE.test(ob) ? 0 : 1); } // open: what the opening leaves
+      if (typeof open === "function" ? open(b) : open === true || (open === "start" && b.closed === false)) { const ob = bare(b.openBlock ?? "air"); for (const [a, c] of b.boxes) put(a, c, /^(water|flowing_water)$/.test(ob) ? 2 : PASSABLE.test(ob) ? 0 : 1); } // open: what the opening leaves
       else if (!b.openBlock) for (const [a, c] of b.boxes) put(a, c, FENCE.test(bare(b.block)) ? 3 : 1);
     }
     // the top of each column: the highest block (or water surface) with free space above it -
@@ -743,6 +743,33 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       E(`structures.js barrier ${id}: players can walk around it (from ${A.join(" ")} to ${B.join(" ")}${far.length ? `, e.g. past ${far[0].join(" ")}` : ""}) - a door or gate must close a passage: put it in the gap of a ring wall (ring + ringGap), between walls, in a gorge, or on a bridge (04)`);
     }
   }
+
+  // 2026-12-07: every lever / button / plate of a plan step can be reached ON FOOT from the first camp, with the
+  // barriers as they are when that step starts (open only by the flags of earlier steps). The bot's playthrough teleports
+  // (site, tpto), so it never noticed that a world's gate levers stood behind the closed fences they were meant to open.
+  try {
+    const planPath = join(dirname(dirname(pack)), "PLAN.json");
+    const PLAN = existsSync(planPath) ? JSON.parse(readFileSync(planPath, "utf8")) : null;
+    const start0 = CAMPS?.[0]?.pos;
+    if (PLAN?.steps?.length && start0) {
+      const order = [];
+      PLAN.steps.forEach((ps) => { order.push([ps.flag]); if (PLAN.twist?.afterStep === ps.id && PLAN.twist.flag) order.at(-1).push(PLAN.twist.flag); });
+      const groupStep = (g) => PLAN.steps.findIndex((ps) => new RegExp(`HANDLERS\\s*\\.\\s*${g}\\b|^\\s*${g}\\s*[:(]`, "m").test(src[`step_${ps.id}.js`] ?? ""));
+      for (const f of fixtures) {
+        if (!/lever|_button|pressure_plate/.test(f.block ?? "")) continue;
+        const si = groupStep(f.group);
+        if (si < 0) continue;
+        const li = landAt(f.x);
+        if (li < 0 || landAt(start0.x) !== li || inPrefab(f.x, f.z)) continue;
+        const before = new Set(order.slice(0, si).flat());
+        const g = gridOf(li, (b) => b.closed === false || (b.openFlag && before.has(b.openFlag)), `reach${si}`);
+        const st0 = nearCell(g, start0.x, start0.z);
+        if (!st0) continue;
+        const r = flood(g, st0, () => true, (x, z) => Math.max(Math.abs(x - f.x), Math.abs(z - f.z)) <= 2);
+        if (!r.end) E(`structures.js fixture ${f.id}: players can't walk to it from the camp when step ${PLAN.steps[si].id} starts (barriers open then: ${[...before].join(", ") || "none"}) - it stands behind a wall or a closed barrier; the bot's teleport hides this. Put it on the players' side of what it opens`);
+      }
+    }
+  } catch (e) { W(`fixture reach check skipped: ${e.message}`); }
 
   // a building is left quickly: where a chapter ends inside a ready-made building, there is a short
   // way out once its barriers are open (walking back through the whole house is no ending)

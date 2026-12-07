@@ -95,6 +95,16 @@ STRUCT_PATS = [r"plan site \w+: nothing is built", r"\(M2\): no lever", r"\(M7\)
                r"plan finale: the change", r"plan finale: its barriers", r"plan side \w+: n |plan side \w+: \d+ of"]
 def gate_structures():
     f, _ = lint(); return plan_lines(f, STRUCT_PATS) + [l for l in other_lines(f) if not re.search(r"setFlag|HANDLERS|nothing starts", l)]
+def own_structures(f2, i=None):
+    """Of the structures gate's lines, those the structures stage must fix: about structures.js or a plan line it owns, and not
+    about a step that is not built yet (a later step's module, flag or fixture group is not its fault)."""
+    f2 = [l for l in f2 if "structures.js" in l or (l.startswith("FAIL plan") and any(re.search(p, l) for p in STRUCT_PATS))]
+    return [l for l in f2 if i is None or not_later(l, i)]
+def handoff_broke(lint_before, i=None):
+    """After a handoff to the structures agent: what it must fix itself - its own stage's check, and every lint line that
+    was not there before the handoff (a block over an NPC, an arena hole...), except lines about steps not built yet."""
+    f2 = own_structures(gate_structures(), i)
+    return f2 + [l for l in lint()[0] if norm(l) not in lint_before and (i is None or not_later(l, i)) and l not in f2]
 STORY_PATS = [r"plan npc", r"no story step|no talk step|no fight step|says mechanic", r"plan steps:", r"plan fight", r"plan riddle", r"SIDE has no", r"nobody has a bow"]
 def gate_story():
     # a manual fight is started by the code of its step (steps stage, mechanics.js wiring): not the story stage's job
@@ -453,7 +463,7 @@ def strip_texts(src):  # story.js without its Russian texts: to check that the t
 
 HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS"]}, "fights": {"structures": [r"the arena is open"]},
            # selftest on the server: a barrier's blocks differ from its start state = structures.js builds over it (2026-12-07 terem r5)
-           "step": {"structures": [r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start"]}}
+           "step": {"structures": [r"structure at x=\d+ failed", r"fixture \w+: players can't walk to it", r"fixture \w+: target at .* is covered", r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start"]}}
 HANDOFFS = [0]
 def run_stage(name, i=None):
     allowed = {"map": [rf"{SC}/map\.js"], "structures": [rf"{SC}/structures\.js"], "story": [rf"{SC}/story\.js"], "fights": [rf"{SC}/story\.js"], "texts": [rf"{SC}/story\.js"],
@@ -476,15 +486,29 @@ def run_stage(name, i=None):
         if not fails: return True
         # a FAIL whose cause is in an earlier stage's file goes back to that stage's agent (2026-12-06 sadko: "the arena is open"
         # came from a hole in the ring in structures.js; the story agent may not edit it and failed 3 times)
-        back = [f for f in fails if any(re.search(pt, f) for pt in HANDOFF.get(name, {}).get("structures", []))]
+        # plan lines the structures stage owns (STRUCT_PATS) go back too, from any later stage (2026-12-07 terem v7c: the structures
+        # agent of a handoff moved an M8 target where players can walk; the step agent failed 3 times on "target ... reached on foot")
+        back = [f for f in fails if any(re.search(pt, f) for pt in HANDOFF.get(name, {}).get("structures", []))
+                or (name != "structures" and f.startswith("FAIL plan") and any(re.search(pt, f) for pt in STRUCT_PATS))]
         if back and HANDOFFS[0] < 3:
             HANDOFFS[0] += 1
             why = short(rd(f"{R}/stages/{label}-{n}/report.md").strip(), 1500)
             text = fixer("structures", prompt("structures"), back + ([f"Агент этапа {name} разобрался в причине:\n{why}"] if why else []), [], HANDOFFS[0] + 1)
+            lint_before = {norm(l) for l in lint()[0]}
             agent(f"{label}-to-structures", HANDOFFS[0], text, [rf"{SC}/structures\.js"], MINUTES["structures"])
-            f2 = gate_structures(); fails = gate()
-            log(stage=label, attempt=n, event="handoff to structures", ok=not fails, structures_ok=not f2, fails=[short(f, 500) for f in fails[:8]])
-            if not fails: return True
+            f2 = handoff_broke(lint_before, i); fails = gate()
+            # the handoff must not break the structures stage's own check (2026-12-07 terem v7c: it did, and the step still counted),
+            # nor anything that passed before it (2026-12-07 terem wf#5: fixing two buttons, it put a campfire and moss into two NPCs'
+            # spots; those lines name story.js, the step agent may not edit it and failed 3 times)
+            while f2 and HANDOFFS[0] < 3:
+                HANDOFFS[0] += 1
+                text = fixer("structures", prompt("structures"), ["Твоя прошлая правка structures.js сломала то, что до неё проходило. "
+                             "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:"] + f2, [], HANDOFFS[0] + 1)
+                agent(f"{label}-to-structures", HANDOFFS[0], text, [rf"{SC}/structures\.js"], MINUTES["structures"])
+                f2 = handoff_broke(lint_before, i); fails = gate()
+            log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
+            if not fails and not f2: return True
+            fails = fails + [f for f in f2 if f not in fails]
         rep = f"{R}/stages/{label}-{n}/report.md"
         tried.append(f"- попытка {n}: " + short(rd(rep).strip(), 400).replace("\n", " "))
     return False
