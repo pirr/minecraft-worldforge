@@ -44,7 +44,7 @@ You can use different models for the builder and the planner/reviewer.
 ## Quick start
 
 ```bash
-git clone <this repo> worldforge && cd worldforge
+git clone https://github.com/pirr/minecraft-worldforge.git && cd minecraft-worldforge
 ./setup.sh            # checks tools, asks where your model runs, installs the agent, tests the model
 ./wf build examples/sheets/teremok.txt terem Terem trm     # a small example world, 30-120 min
 ```
