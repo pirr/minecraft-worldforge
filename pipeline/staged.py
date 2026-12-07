@@ -506,9 +506,13 @@ def struct_diff(a, b):
     d = [l for l in difflib.unified_diff(a.split("\n"), b.split("\n"), "before", "now", n=2, lineterm="") if l[:3] not in ("+++", "---")]
     return "\n".join(l[:200] for l in d[:14])
 
-HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS"]}, "fights": {"structures": [r"the arena is open"]},
+# "a fall from the stepping stones costs nothing": the stones and what is under them are structures.js (2026-12-07 sadko r3: the
+# story stage got the line after its handoff and could not fix it)
+HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS", r"a fall from the stepping stones costs nothing"]},
+           "fights": {"structures": [r"the arena is open"]},
            # selftest on the server: a barrier's blocks differ from its start state = structures.js builds over it (2026-12-07 terem r5)
-           "step": {"structures": [r"structure at x=\d+ failed", r"fixture \w+: players can't walk to it", r"fixture \w+: target at .* is covered", r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start"]}}
+           "step": {"structures": [r"structure at x=\d+ failed", r"fixture \w+: players can't walk to it", r"fixture \w+: target at .* is covered", r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start",
+                             r"a fall from the stepping stones costs nothing"]}}
 HANDOFFS = [0]
 def run_stage(name, i=None):
     allowed = {"map": [rf"{SC}/map\.js"], "structures": [rf"{SC}/structures\.js"], "story": [rf"{SC}/story\.js"], "fights": [rf"{SC}/story\.js"], "texts": [rf"{SC}/story\.js"],
