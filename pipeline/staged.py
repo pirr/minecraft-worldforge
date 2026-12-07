@@ -463,7 +463,15 @@ export const TALK = {{}};
     mechanics()
 
 def strip_texts(src):  # story.js without its Russian texts: to check that the texts stage changed only texts
-    return re.sub(r'"(?:[^"\\]|\\.)*[А-Яа-яЁё](?:[^"\\]|\\.)*"|`[^`]*[А-Яа-яЁё][^`]*`', '"T"', src)
+    s = re.sub(r'"(?:[^"\\]|\\.)*[А-Яа-яЁё](?:[^"\\]|\\.)*"|`[^`]*[А-Яа-яЁё][^`]*`', '"T"', src)
+    # paragraphs of the intro / victory text may be added or removed (2026-12-07 terem wf#6: one more intro line failed 3 times);
+    # not in choices or any other list: there an index or a count means something
+    return re.sub(r'\b(intro|victory)(\s*:\s*\[)\s*(?:"T"\s*,?\s*)+\]', r'\1\2"T"]', s)
+def struct_diff(a, b):
+    """The first lines where story.js changed besides its texts, for the texts agent (it can't see what the check sees)."""
+    import difflib
+    d = [l for l in difflib.unified_diff(a.split("\n"), b.split("\n"), "before", "now", n=0, lineterm="") if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+    return "\n".join(l[:200] for l in d[:8])
 
 HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS"]}, "fights": {"structures": [r"the arena is open"]},
            # selftest on the server: a barrier's blocks differ from its start state = structures.js builds over it (2026-12-07 terem r5)
@@ -477,7 +485,9 @@ def run_stage(name, i=None):
             "texts": None}[name]
     before_struct = strip_texts(rd(SC + "/story.js")) if name == "texts" else None
     if name == "texts":
-        gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings"] if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
+        gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings. "
+                          "Changed (texts shown as \"T\"; - before, + now):\n" + struct_diff(before_struct, strip_texts(rd(SC + "/story.js")))]
+                         if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
     fails, tried = [], []
     BASE.clear()
     if name == "structures": BASE.update(norm(l) for l in lint()[0])  # what the skeletons leave is not this stage's fault
