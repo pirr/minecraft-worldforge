@@ -1,0 +1,223 @@
+// ENGINE - do not edit (lint compares engine files with tools/worldkit/template).
+// Test commands, from the console: scriptevent tpl:dbg <command>   (tools/worldkit/dbg.sh <command>)
+//   state | step | selftest | goto <chapter> <step> | tp <site> | tp <x> <y> <z> | fight <id> | win
+//   press <fixture id> | answer <npc> <choice> | flag <id> | col <x> <z> | map [x0 x1] | mobs | gear
+//   journal | reset | regen
+import { world } from "@minecraft/server";
+import * as geo from "./geo.js";
+import { log, ow, loadArea, unloadArea, sleep, everyone, makeItem } from "./util.js";
+import { BARRIERS, MARKERS, FIXTURES, generateWorld, repairWorld } from "./gen.js";
+import { NPCS, FIGHTS, CAMPS } from "./story.js";
+import * as C from "./campaign.js";
+import { startFight, fightState, spawnMob } from "./combat.js";
+import { bossRun } from "./bossmoves.js";
+import { openJournal } from "./menus.js";
+import { pressFixture, handlerGroups } from "./hooks.js";
+
+export async function runDebug(msg, who) {
+  const [cmd, ...args] = msg.split(/\s+/);
+  try {
+    switch (cmd) {
+      case "state":
+        return log(`state: ${C.debugState()}`);
+      case "step":
+        return log(`step ${C.stepKey()}: ${C.step()?.short ?? "(none)"} | unlocked ${C.state().unlocked} | done ${C.state().done} | flags ${Object.keys(C.state().flags).join(",")} | fights ${Object.keys(C.state().fights).join(",")}`);
+      case "selftest":
+        return await selfTest();
+      case "map":
+        return await mapDump(Number(args[0] ?? geo.GEN_X0), Number(args[1] ?? geo.GEN_X1));
+      case "goto":
+        C.debugSet(Number(args[0]), Number(args[1]), args[2] !== undefined ? Number(args[2]) : undefined);
+        return log(`now at ${C.stepKey()}: ${C.step()?.short}`);
+      case "tp": {
+        const s = geo.SITES[args[0]];
+        const target = s ? geo.site(args[0]) : { x: Number(args[0]), y: Number(args[1]), z: Number(args[2]) };
+        for (const p of everyone()) p.teleport(target, { dimension: ow() });
+        return log(`teleported ${everyone().length} players to ${JSON.stringify(target)}`);
+      }
+      case "fight":
+        startFight(args[0]);
+        return log(`fight ${args[0]}: ${fightState(args[0]).s}`);
+      case "win":
+        for (const e of ow().getEntities({ tags: ["tpl_mob"] })) e.kill();
+        return log("killed all fight monsters");
+      case "press":
+        return log(pressFixture(args[0]));
+      case "answer": {
+        // the button a player would press in the NPC's form: 0 = first
+        const ok = C.completeTalk(everyone()[0], args[0], Number(args[1] ?? 0));
+        return log(`answer ${args[0]} ${args[1] ?? 0}: ${ok ? "accepted" : "not accepted (wrong answer, or not this NPC's step)"} - now ${C.stepKey()}`);
+      }
+      case "flag":
+        C.setFlag(args[0]);
+        return log(`flags: ${Object.keys(C.state().flags).join(",")}`);
+      case "journal":
+        return openJournal(everyone()[0]);
+      case "col": {
+        const x = Number(args[0]);
+        const z = Number(args[1]);
+        await loadArea("tpl_col", { x: x - 32, z: z - 32 }, { x: x + 32, z: z + 32 }, 30);
+        let s = "";
+        for (let y = geo.G - 2; y < geo.G + 60; y++) {
+          const t = ow().getBlock({ x, y, z })?.typeId?.replace("minecraft:", "");
+          if (t && t !== "air") s += `${y}:${t} `;
+        }
+        const c = geo.column(x, z);
+        await unloadArea("tpl_col");
+        return log(`col ${x} ${z}: map h=${c.h} (y ${geo.G + c.h}) kind=${c.kind}${c.fluid ? ` ${c.fluid} to y ${geo.G + c.fluidTop}` : ""} | ${s}`);
+      }
+      case "mobs": {
+        const ps = everyone();
+        const rows = ow().getEntities({ tags: ["tpl_mob"] }).map((e) => {
+          const l = e.location;
+          const d = Math.min(...ps.map((p) => Math.hypot(p.location.x - l.x, p.location.z - l.z)));
+          return `${e.typeId.replace("minecraft:", "")}@${Math.round(l.x)},${Math.round(l.z)} d=${d.toFixed(1)}`;
+        });
+        return log(`mobs ${rows.length}: ${rows.join(" | ")}`);
+      }
+      case "boss": {
+        // boss moves state: health of the body and each head, guarded or open, the move in progress
+        const hp = (e) => {
+          try {
+            const h = e.getComponent("minecraft:health");
+            return `${Math.round(h.currentValue)}/${Math.round(h.effectiveMax)}`;
+          } catch {
+            return "gone";
+          }
+        };
+        const res = (e) => {
+          try {
+            return e.getEffect("resistance") ? "guarded" : "OPEN";
+          } catch {
+            return "?";
+          }
+        };
+        const rows = Object.keys(FIGHTS).map((id) => [id, bossRun(id)]).filter(([, r]) => r);
+        if (!rows.length) return log("boss: no boss with moves is fighting");
+        return log(rows.map(([id, r]) => `boss ${id}: body ${hp(r.boss)} ${res(r.boss)}; heads ${r.heads.map((h) => (h.dead ? `${h.i}:down` : `${h.i}:${hp(h.e)} ${res(h.e)}`)).join(", ") || "-"}; move ${r.move ? r.move.m.kind + (r.move.dashing ? " (dash)" : " (shown)") : "-"}`).join(" | "));
+      }
+      case "gear": {
+        const p = everyone()[0];
+        const inv = p.getComponent("minecraft:inventory").container;
+        const out = [];
+        for (let i = 0; i < inv.size; i++) {
+          const it = inv.getItem(i);
+          const d = it?.getComponent("minecraft:durability");
+          if (it) out.push(`${it.typeId.replace("minecraft:", "")}${it.nameTag ? `(${it.nameTag})` : ""}${d ? ` ${d.damage}/${d.maxDurability}` : ""}`);
+        }
+        return log(`gear ${p.name}: ${out.join(", ")}`);
+      }
+      case "repair":
+        world.setDynamicProperty("tpl:repair", undefined);
+        return await repairWorld();
+      case "reset":
+        return await C.resetCampaign(who);
+      case "regen":
+        for (const id of world.getDynamicPropertyIds()) if (id.startsWith("tpl:g") || id === "tpl:features") world.setDynamicProperty(id, undefined);
+        log("regenerating world");
+        return await generateWorld();
+      default:
+        log(`unknown debug command: ${msg}`);
+    }
+  } catch (e) {
+    log(`debug ${msg}: ${e}\n${e?.stack}`);
+  }
+}
+
+async function selfTest() {
+  let pass = 0;
+  let fail = 0;
+  const ok = (cond, what) => {
+    if (cond) pass++;
+    else {
+      fail++;
+      log(`FAIL ${what}`);
+    }
+  };
+  const d = ow();
+  const id = (p) => d.getBlock(p)?.typeId;
+  // every item the story gives can be made (bad ids and enchantments show up here)
+  const specs = [["journal", C.JOURNAL]];
+  for (const [slot, s] of C.KIT.armor ?? []) specs.push([`kit ${slot}`, typeof s === "string" ? { id: s } : s]);
+  for (const s of C.KIT.items ?? []) specs.push(["kit", s]);
+  for (const [k, r] of Object.entries(C.REWARDS)) {
+    for (const [, s] of r.armor ?? []) specs.push([`reward ${k}`, typeof s === "string" ? { id: s } : s]);
+    for (const s of r.items ?? []) specs.push([`reward ${k}`, s]);
+  }
+  for (const q of C.SIDE) for (const s of q.reward ?? []) specs.push([`side ${q.id}`, s]);
+  for (const [what, spec] of specs) {
+    try {
+      makeItem(spec);
+      pass++;
+    } catch (e) {
+      ok(false, `item ${spec.id} (${what}): ${e}`);
+    }
+  }
+  // every fixture group has a handler
+  const groups = handlerGroups();
+  for (const g of new Set(FIXTURES.map((f) => f.group))) ok(groups.includes(g), `fixture group ${g}: HANDLERS.${g} missing in mechanics.js`);
+  // walk the map in pieces
+  for (let x0 = geo.GEN_X0; x0 < geo.GEN_X1; x0 += 96) {
+    const x1 = Math.min(geo.GEN_X1, x0 + 96);
+    await loadArea("tpl_test", { x: x0, z: -geo.WALL_Z }, { x: x1 - 1, z: geo.WALL_Z }, 60);
+    const inside = (x) => x >= x0 && x < x1;
+    for (const [k, b] of Object.entries(BARRIERS)) {
+      const [a] = b.boxes[0];
+      if (!inside(a.x)) continue;
+      const got = b.boxes.some(([p, q]) => {
+        for (let x = Math.min(p.x, q.x); x <= Math.max(p.x, q.x); x++)
+          for (let y = Math.min(p.y, q.y); y <= Math.max(p.y, q.y); y++)
+            for (let z = Math.min(p.z, q.z); z <= Math.max(p.z, q.z); z++) if (id({ x, y, z }) === b.block) return true;
+        return false;
+      });
+      ok(got === b.closed, `barrier ${k}: expected ${b.closed ? "closed" : "open"} at start`);
+    }
+    for (const m of MARKERS) if (inside(m.x)) ok(id(m) === m.block, `marker ${m.id}: ${id(m)} at ${m.x} ${m.y} ${m.z} (want ${m.block})`);
+    for (const f of FIXTURES) if (inside(f.x)) ok(id(f) === f.block, `fixture ${f.id}: ${id(f)} at ${f.x} ${f.y} ${f.z} (want ${f.block})`);
+    const standable = (pos, what) => {
+      const below = id({ x: Math.floor(pos.x), y: pos.y - 1, z: Math.floor(pos.z) });
+      const at = id({ x: Math.floor(pos.x), y: pos.y, z: Math.floor(pos.z) });
+      const head = id({ x: Math.floor(pos.x), y: pos.y + 1, z: Math.floor(pos.z) });
+      const free = (t) => t === "minecraft:air" || /grass|fern|snow_layer|flower|carpet|deadbush/.test(t ?? "");
+      ok(below !== "minecraft:air" && !/water|lava/.test(below ?? "") && free(at) && free(head), `${what}: stands on ${below}, in ${at}/${head}`);
+    };
+    for (const c of CAMPS) if (inside(c.pos.x)) standable(c.pos, `camp ${c.name} spawn`);
+    for (const [k, n] of Object.entries(NPCS)) if (inside(n.pos.x)) standable(n.pos, `npc ${k} spot`);
+    // a boss of each kind can be spawned
+    for (const [fid, f] of Object.entries(FIGHTS)) {
+      if (!f.boss || !inside(f.boss.at[0])) continue;
+      const r = spawnMob(f.boss, { x: f.boss.at[0] + 0.5, y: geo.ground(f.boss.at[0], f.boss.at[1]), z: f.boss.at[1] + 0.5 });
+      await sleep(5);
+      const h = r.mob?.getComponent("minecraft:health");
+      ok(!!r.mob && h && h.effectiveMax > 20, `boss ${fid}: hp ${h?.effectiveMax}`);
+      r.mob?.remove();
+      r.horse?.remove();
+    }
+    await unloadArea("tpl_test");
+  }
+  ok(typeof world.getDynamicProperty("tpl:features") === "string", "tree feature list saved");
+  log(`selftest: ${pass} passed, ${fail} failed`);
+}
+
+const KEYS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&*+=?@^~<>[]{}()/|!;:";
+async function mapDump(x0, x1) {
+  const dict = new Map();
+  const ch = (t) => {
+    if (!dict.has(t)) dict.set(t, KEYS[dict.size] ?? "?");
+    return dict.get(t);
+  };
+  for (let a = x0; a < x1; a += 48) {
+    const b = Math.min(x1, a + 48);
+    await loadArea("tpl_map", { x: a, z: -geo.WALL_Z }, { x: b - 1, z: geo.WALL_Z }, 60);
+    for (let x = a; x < b; x++) {
+      let row = "";
+      for (let z = -geo.WALL_Z; z <= geo.WALL_Z; z++) {
+        const t = ow().getTopmostBlock({ x, z });
+        row += ch(t ? t.typeId.replace("minecraft:", "") : "none");
+      }
+      log(`MAP ${x} ${row}`);
+    }
+    await unloadArea("tpl_map");
+  }
+  log(`MAPKEY ${[...dict.entries()].map(([t, c]) => `${c}=${t}`).join(" ")}`);
+}

@@ -1,0 +1,79 @@
+
+
+
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ oooooooooooooooo##ooooooooooooooooooooooo##oooooooooooooooo
+ oooooooooooooooo###########################oooooooooooooooo
+ ooooooooooooooooo#7#######8888S8888888888#ooooooooooooooooo
+ ooooooooooooooooo#7S77777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7S77777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7S77777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7S77777#8888888888#8888#ooooooooooooooooo
+ ooooooooooooooooo#7#SSS#7#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#8888#8888888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#88888888#888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#777777S#888888888888888#ooooooooooooooooo
+ ooooooooooooooooo#7777777#888888888888888#ooooooooooooooooo
+ ##ooooooooooooooo#7777777#888888888888888#ooooooo##oooooooo
+ ####################   #####   ####################oooooooo
+ o#999999999999999#0000000#1111111#2222222#333333##ooooooooo
+ o#999999999999999#0000000#1111111#2222222#S33333S#ooooooooo
+ o#999999##9999999 0000000#1111111#2222222 333333 #ooooooooo
+ o#999999 99999999 0000000#1111111#2222222 333333 #ooooooooo
+ o#999999##9999999 0000000#1111111#2222222 333333 #ooooooooo
+ o#999999999999999#0000000#1111111#2222222#333333S#ooooooooo
+ o#999999999999999#0000000#1111111#2222222#333333##ooooooooo
+ o###########################   ####################oooooooo
+ o#444444444444444#5555555#666666666666666#1111111##oooooooo
+ o#444444444444444#5555555#666666666666666#1
+ o#444444444444444 5555555#666666666666666#1
+ o#444444444444444 5555555#666666666666666#1
+ o#4444SSSSSSS4444 5555555#666666666666666#1
+ o#4444S22222S4444#5555555#66666666666666##1
+ o#4444S22222S4444#5555555#66666666666666##1
+ o#4444S22222S444##########66666666666666##1
+ o#4444S22222S4444#7777777#66666666666666##1
+ o#4444S22222S4444#7777777#66666666666666##1
+ o#4444SSSSSSS4444#7777777#666666666666666#1
+ o#444444444444444#7777777#666666666666666#1
+ o#444444444444444#7777777#666666666666666#1
+ o#444444444444444#7777777#666666666666666#1
+ o#444444444444444#7777777#666666666666666#1
+ o####4#####################################
+ o#########8888888#9999999#333333333333333##
+ oo   #   #8####88#9999999#3
+ o#       #8#88888 9999999#3
+ o#       88#88888 9999999#3
+ o#       #8#88888 9999999#3
+ oo       #8#88888#9999999#3
+ o#       #8888888#9999999#3
+ o#       #################3
+ o#       oooooooo#0000000#3
+ oooo   oooooooooo#0000000#3
+ o#oo   oooooooooo#0000000#3
+ o#oo   oooooooooo#0000000#3
+ o#oo   oooooooooo#0000000#3
+ o#ooooooooooooooo#0000000#3
+ o#ooooooooooooooo#0000000#3
+ ###########################
+ ##ooooooooooooooooooooooo##
+

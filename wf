@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# worldforge command line. Run ./wf help.
+set -uo pipefail
+ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+P=$ROOT/pipeline
+. "$P/lib/env.sh"
+
+usage() { cat <<'EOF'
+worldforge - AI agents build story worlds for Minecraft Bedrock
+
+  ./setup.sh                          first-time setup: checks tools, asks for your model, installs the agent
+  ./wf doctor                         check that everything needed is in place (and the model answers)
+
+Scenario sheets (what the world is about):
+  ./wf tales                          list the built-in tales (index, title, gist)
+  ./wf sheet tale <index> <name> [M6,M2,...]        write sheets/<name>.txt from a tale
+  ./wf sheet story <file.txt> <name> [mechanics]    ... from your own short story
+  ./wf sheet book <file.txt> <name> [mechanics] [episode]   ... from a long text (a book)
+  ./wf sheets                         list your sheets (sheets/) and the examples (examples/sheets/)
+
+Worlds:
+  ./wf build <sheet> <id> <Name> <prefix> [--staged] [--review] [--play] [--bg]
+        e.g.  ./wf build examples/sheets/teremok.txt terem Terem trm
+        --staged   one agent per stage instead of one builder (experimental)
+        --review   a reviewer checks the plan and the finished world (one fix cycle each)
+        --play     put the world on the play server when it passes
+        --bg       run in the background (./wf jobs, ./wf log, ./wf stop)
+  ./wf worlds                         list built worlds (runs/) with their verdicts
+  ./wf play <run dir>                 play a built world on your network (./wf play stop | status)
+
+Background jobs:
+  ./wf jobs                           what runs in the background
+  ./wf log [build|sheet]              follow a job's log
+  ./wf stop [build|sheet]             stop it (and its test server)
+
+  ./wf studio                         web UI (http://127.0.0.1:8790 by default; WF_STUDIO_HOST/PORT in .env)
+EOF
+}
+
+run_or_bg() {  # $1 = job name, $2 = bg flag, rest = command
+  local name=$1 bg=$2; shift 2
+  if [ "$bg" = 1 ]; then "$P/lib/bg.sh" start "$name" "$WF_LOGS/$name.log" "$@"
+  else
+    if "$P/lib/bg.sh" running "$name"; then echo "a $name job is already running in the background (./wf jobs)"; exit 1; fi
+    "$@"
+  fi
+}
+
+cmd=${1:-help}; shift || true
+case $cmd in
+  help|-h|--help) usage ;;
+  setup) exec "$ROOT/setup.sh" "$@" ;;
+  doctor) exec "$ROOT/setup.sh" --check ;;
+  tales) grep -v '^#' "$P/sheets/tales.txt" | grep . | awk -F'|' '{printf "%3d  %s -%s\n", NR-1, $1, $2}' ;;
+  sheets) for d in "$WF_SHEETS" "$ROOT/examples/sheets"; do [ -d "$d" ] && ls -1 "$d"/*.txt 2>/dev/null | grep -v '\.digest\.txt$' | sed "s|^$ROOT/||"; done ;;
+  sheet)
+    WF_BG=0; a=(); for x in "$@"; do [ "$x" = --bg ] && WF_BG=1 || a+=("$x"); done; set -- "${a[@]}"
+    mode=${1:?tale|story|book}; src=${2:?source}; name=${3:?name of the new sheet}; mech=${4:-}; ep=${5:-}
+    [[ $name =~ ^[a-z0-9][a-z0-9_-]{0,40}$ ]] || { echo "name: lowercase letters, digits, - and _"; exit 1; }
+    [ "$mode" = tale ] || src=$(realpath "$src")
+    mkdir -p "$WF_SHEETS"
+    "$P/lib/bg.sh" running build && { echo "a build is running - writing a sheet at the same time would compete for the model"; exit 1; }
+    run_or_bg sheet "${WF_BG:-0}" "$P/sheet-job.sh" "$WF_SHEETS/$name.txt" "$mode" "$src" "$mech" "$ep"
+    [ "${WF_BG:-0}" = 1 ] || echo "sheet: $WF_SHEETS/$name.txt (read it, edit it if you like, then: ./wf build $WF_SHEETS/$name.txt <id> <Name> <prefix>)" ;;
+  build)
+    bg=0; args=()
+    for a in "$@"; do case $a in
+      --staged) export WF_BUILDER=staged;; --review) export WF_REVIEW=1;; --play) export WF_PLAY=1;; --bg) bg=1;;
+      *) args+=("$a");; esac; done
+    [ ${#args[@]} = 4 ] || { usage; exit 1; }
+    "$P/lib/bg.sh" running build && { echo "a build is already running (./wf jobs): one build at a time"; exit 1; }
+    run_or_bg build $bg "$P/build-world.sh" "${args[@]}" ;;
+  worlds)
+    for d in $(ls -d "$WF_RUNS"/*-world-* 2>/dev/null | sort); do
+      v=$(python3 -c "import json;print(json.load(open('$d/score.json')).get('verdict'))" 2>/dev/null || echo "(running or failed)")
+      t=$(python3 -c "import json;print(json.load(open('$d/plan.json'))['world'].get('title',''))" 2>/dev/null)
+      printf '%-40s %-18s %s\n' "${d#$ROOT/}" "$v" "$t"
+    done ;;
+  play) exec "$P/play-world.sh" "${1:?run dir | stop | status}" ;;
+  jobs) "$P/lib/bg.sh" status ;;
+  log) f=$WF_LOGS/${1:-build}.log; [ -f "$f" ] || { echo "no log $f"; exit 1; }; exec tail -n 50 -f "$f" ;;
+  stop)
+    j=${1:-build}; "$P/lib/bg.sh" stop "$j"
+    for c in $(docker ps -a --format '{{.Names}}' | grep -E '^mc-[a-z0-9]+-test$' | grep -v 'play-test$'); do docker rm -f "$c" >/dev/null && echo "removed test server $c"; done
+    wf_llm_stop ;;
+  studio)
+    [ -x "$WF_HOME/venv/bin/uvicorn" ] || { echo "the studio is not installed: run ./setup.sh"; exit 1; }
+    cd "$ROOT/studio"
+    echo "worldforge studio: http://${WF_STUDIO_HOST:-127.0.0.1}:${WF_STUDIO_PORT:-8790}"
+    exec "$WF_HOME/venv/bin/uvicorn" --factory app.main:make_app --host "${WF_STUDIO_HOST:-127.0.0.1}" --port "${WF_STUDIO_PORT:-8790}" --no-access-log ;;
+  *) echo "unknown command: $cmd"; usage; exit 1 ;;
+esac

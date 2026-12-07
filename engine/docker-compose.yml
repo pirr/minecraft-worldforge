@@ -1,0 +1,4 @@
+# Worlds of this workspace. tools/worldkit/new-world.sh appends one service per world
+# (profile = world id, so a plain "docker compose up" starts nothing). Switch with ./world.sh <id>.
+name: worldforge
+services: {}

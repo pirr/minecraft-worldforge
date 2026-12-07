@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мастерская миров</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#/">Мастерская миров</a>
+    <nav>
+      <a href="#/" data-nav="status">Состояние</a>
+      <a href="#/sheets" data-nav="sheets">Листы</a>
+      <a href="#/new" data-nav="new">Новый лист</a>
+      <a href="#/jobs" data-nav="jobs">Задания</a>
+      <a href="#/worlds" data-nav="worlds">Миры</a>
+    </nav>
+    <div id="strip" class="strip" aria-live="polite"></div>
+  </header>
+  <div id="toast" class="toast" hidden></div>
+  <main id="view"><p class="muted">Загрузка…</p></main>
+  <script src="app.js"></script>
+</body>
+</html>

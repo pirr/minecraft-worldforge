@@ -1,0 +1,192 @@
+// ENGINE - do not edit (lint compares engine files with tools/worldkit/template).
+// Building helpers for structures.js. They are pure: blocks go through a writer that gen.js sets
+// (the real world) or lint sets (an offline dry run that checks every block id and position).
+//
+// Blocks are written as ids ("oak_planks" or "minecraft:oak_planks") or P(id, states) for block
+// states: P("oak_stairs", { weirdo_direction: 2 }). Look states up: lookup.mjs block oak_stairs
+import { SITES, siteY, ground } from "./geo.js";
+
+let W = { fill() {}, set() {} };
+/** (gen.js / lint) where blocks go: { fill(a, b, block), set(p, block) } */
+export const setWriter = (w) => (W = w);
+
+export const mc = (id) => (id.includes(":") ? id : "minecraft:" + id);
+/** A block with states: P("lantern", { hanging: true }). */
+export const P = (id, states) => ({ id: mc(id), states });
+
+// ── Basic shapes ────────────────────────────────────────────────────────────
+/** Fills a box (both corners included). */
+export const box = (x0, y0, z0, x1, y1, z1, b) => W.fill({ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 }, b);
+/** One block. */
+export const at = (x, y, z, b) => W.set({ x, y, z }, b);
+/** A flat disk of radius r at height y. */
+export function disk(cx, y, cz, r, b) {
+  const n = Math.ceil(r);
+  for (let dx = -n; dx <= n; dx++) for (let dz = -n; dz <= n; dz++) if (dx * dx + dz * dz <= r * r) at(cx + dx, y, cz + dz, b);
+}
+/** Air in a square of half-size r from y up h blocks (clears trees and hills before building). */
+export const clearAbove = (cx, y, cz, r, h) => box(cx - r, y, cz - r, cx + r, y + h, cz + r, "minecraft:air");
+/**
+ * A round wall of radius r, h blocks high, from y up. gap: "n" | "s" | "e" | "w" leaves a 3-wide
+ * opening on that side (n = -z, s = +z, e = +x, w = -x); a barrier can close it (BARRIERS).
+ */
+export function ring(cx, y, cz, r, h, b, gap) {
+  const n = Math.ceil(r) + 1;
+  for (let dx = -n; dx <= n; dx++)
+    for (let dz = -n; dz <= n; dz++) {
+      const d = Math.hypot(dx, dz);
+      if (d < r - 0.5 || d >= r + 0.5) continue;
+      if (gap === "n" && dz < 0 && Math.abs(dx) <= 1) continue;
+      if (gap === "s" && dz > 0 && Math.abs(dx) <= 1) continue;
+      if (gap === "e" && dx > 0 && Math.abs(dz) <= 1) continue;
+      if (gap === "w" && dx < 0 && Math.abs(dz) <= 1) continue;
+      box(cx + dx, y, cz + dz, cx + dx, y + h - 1, cz + dz, b);
+    }
+}
+/** Where the gap of ring(cx, _, cz, r, _, _, gap) is: [x, z] of its middle block. */
+export const ringGap = (cx, cz, r, gap) => ({ n: [cx, cz - r], s: [cx, cz + r], e: [cx + r, cz], w: [cx - r, cz] })[gap];
+
+// ── Small things ────────────────────────────────────────────────────────────
+export const lantern = (hanging = false) => P("lantern", { hanging });
+export const campfire = (lit = true, soul = false) => P(soul ? "soul_campfire" : "campfire", { extinguished: !lit, "minecraft:cardinal_direction": "north" });
+/** A fence post h blocks high with a lantern on top. */
+export function post(x, y, z, fence = "oak_fence", h = 2) {
+  box(x, y, z, x, y + h - 1, z, mc(fence));
+  at(x, y + h, z, lantern());
+}
+/** A log pillar: P("oak_log", { pillar_axis: "y" }). */
+export const log_ = (id, axis = "y") => P(id, { pillar_axis: axis });
+
+// ── Buildings ───────────────────────────────────────────────────────────────
+/** A-frame tent along x, front open, 5 wide, `len` long, from (x, y, z). */
+export function tent(x, y, z, wool, len = 4) {
+  const w = mc(wool);
+  for (let i = 0; i < len; i++) {
+    at(x + i, y, z - 2, w);
+    at(x + i, y, z + 2, w);
+    at(x + i, y + 1, z - 1, w);
+    at(x + i, y + 1, z + 1, w);
+    at(x + i, y + 2, z, w);
+  }
+  at(x + len - 1, y, z - 1, w);
+  at(x + len - 1, y, z + 1, w);
+  at(x + len - 1, y + 1, z, w);
+}
+
+const CAMP_LOOK = {
+  meadow: { floor: "coarse_dirt", wool: ["white_wool", "yellow_wool"], fence: "spruce_fence" },
+  forest: { floor: "coarse_dirt", wool: ["green_wool", "brown_wool"], fence: "spruce_fence" },
+  swamp: { floor: "spruce_planks", wool: ["green_wool", "brown_wool"], fence: "spruce_fence" },
+  snow: { floor: "spruce_planks", wool: ["light_gray_wool", "white_wool"], fence: "spruce_fence" },
+  desert: { floor: "smooth_sandstone", wool: ["orange_wool", "white_wool"], fence: "birch_fence" },
+  ash: { floor: "polished_blackstone", wool: ["red_wool", "black_wool"], fence: "nether_brick_fence" },
+};
+/**
+ * A camp in a site (r >= 10): a campfire in the middle, three tents, benches, lantern posts.
+ * look: "meadow" | "forest" | "swamp" | "snow" | "desert" | "ash". The camp spot players respawn at
+ * is site(id, 0, 4) (story.js CAMPS).
+ */
+export function camp(id, look = "meadow") {
+  const { x, z } = SITES[id];
+  const y = siteY(id);
+  const L = CAMP_LOOK[look] ?? CAMP_LOOK.meadow;
+  clearAbove(x, y, z, 11, 10);
+  disk(x, y - 1, z, 3.5, mc(L.floor));
+  disk(x, y - 1, z, 1.5, "minecraft:cobblestone");
+  at(x, y, z, campfire(true));
+  tent(x - 9, y, z - 6, L.wool[0]);
+  tent(x + 4, y, z - 7, L.wool[1]);
+  tent(x - 11, y, z + 2, L.wool[1]);
+  for (const [dx, dz, ax] of [[-3, 0, "z"], [3, 0, "z"], [0, 3, "x"], [0, -3, "x"]])
+    for (let k = -1; k <= 1; k++) at(x + dx + (ax === "x" ? k : 0), y, z + dz + (ax === "z" ? k : 0), log_("minecraft:spruce_log", ax));
+  for (const [dx, dz] of [[8, -9], [-8, -9], [8, 7], [-6, 7]]) post(x + dx, y, z + dz, L.fence);
+  at(x + 5, y, z - 3, "minecraft:barrel");
+}
+
+/**
+ * A 7x7 cottage centred on (cx, cz), floor at y (use siteY). door: "n" | "s" | "e" | "w" (n = -z).
+ * roof: a planks block. Inside: 5x5, 4 high, a lantern.
+ */
+export function cottage(cx, y, cz, door = "s", roof = "spruce_planks", wall = "oak_planks") {
+  const x0 = cx - 3;
+  const z0 = cz - 3;
+  clearAbove(cx, y, cz, 5, 12);
+  box(x0 - 1, y - 1, z0 - 1, x0 + 7, y - 1, z0 + 7, "minecraft:cobblestone");
+  box(x0, y, z0, x0 + 6, y + 3, z0 + 6, mc(wall));
+  box(x0 + 1, y, z0 + 1, x0 + 5, y + 3, z0 + 5, "minecraft:air");
+  for (const [dx, dz] of [[0, 0], [6, 0], [0, 6], [6, 6]]) box(x0 + dx, y, z0 + dz, x0 + dx, y + 3, z0 + dz, log_("minecraft:oak_log"));
+  for (const [wx, wz] of [[x0 + 3, z0], [x0 + 3, z0 + 6], [x0, z0 + 3], [x0 + 6, z0 + 3]]) at(wx, y + 1, wz, "minecraft:glass_pane");
+  const d = { n: [cx, z0], s: [cx, z0 + 6], w: [x0, cz], e: [x0 + 6, cz] }[door];
+  box(d[0], y, d[1], d[0], y + 1, d[1], "minecraft:air");
+  for (let k = 0; k <= 4; k++) box(x0 - 1 + k, y + 4 + k, z0 - 1 + k, x0 + 7 - k, y + 4 + k, z0 + 7 - k, mc(roof));
+  box(x0 + 1, y + 4, z0 + 1, x0 + 5, y + 4, z0 + 5, mc(roof));
+  at(cx, y + 3, cz, lantern(true));
+}
+
+/** A 5x5 stone well with a roof, centred on (x, z), ground at y. */
+export function well(x, y, z) {
+  box(x - 1, y - 1, z - 1, x + 1, y - 1, z + 1, "minecraft:water");
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) at(x + dx, y, z + dz, "minecraft:cobblestone_wall");
+  for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) box(x + dx, y + 1, z + dz, x + dx, y + 2, z + dz, "minecraft:oak_fence");
+  box(x - 2, y + 3, z - 2, x + 2, y + 3, z + 2, "minecraft:oak_slab");
+}
+
+// ── Quest blocks (exported lists in structures.js) ──────────────────────────
+/**
+ * A FIXTURES entry: a block a mechanic needs (button, plate, target, lever, note block...), on the
+ * ground at (x, z), dy blocks higher. group: the HANDLERS group in mechanics.js. states: block states.
+ */
+export const fixture = (id, group, x, z, block, states, dy = 0) => ({ id, group, x, y: ground(x, z) + dy, z, block: mc(block), ...(states ? { states } : {}) });
+/** A MARKERS entry: a block that disappears when a player walks up to it (collect side quests). */
+export const marker = (id, set, x, z, block, dy = 0) => ({ id, set, x, y: ground(x, z) + dy, z, block: mc(block) });
+/**
+ * A BARRIERS entry: a box of `block` (closed) that becomes air (open), or `openBlock` if given.
+ * opts: { closed: true | false (start state), openFlag: "flag id", onlyAir: true (only fill air,
+ * keep terrain), openBlock: "water" }
+ */
+export const barrier = (x0, y0, z0, x1, y1, z1, block, opts = {}) => ({
+  boxes: [[{ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 }]],
+  block: mc(block),
+  closed: true,
+  ...opts,
+  ...(opts.openBlock ? { openBlock: mc(opts.openBlock) } : {}),
+});
+
+// ── Ready-made buildings (structures.js PREFABS) ────────────────────────────
+/**
+ * A ready-made building from tools/worldkit/prefab/lib/<name>/ (card.txt lists its floors, rooms,
+ * openings and spots as dx dy dz from its north-west-bottom corner). gen.js places it whole, before
+ * your STRUCTURES, from the pack file structures/prefab/<name>.mcstructure, corner at x, y, z
+ * (y = siteY(site) - 1 sinks its bottom layer into the ground). Its methods take card positions:
+ *   export const HOUSE = prefab("mansion", 110, siteY("manor") - 1, 8);  export const PREFABS = [HOUSE];
+ *   HOUSE.at(30, 2, 12)                                  world { x, y, z } (NPC pos, `at` of a step)
+ *   HOUSE.fixture("bell", "bell", 30, 2, 12, "stone_button", { facing_direction: 1 })
+ *   HOUSE.marker("note1", "notes", 46, 2, 8, "paper")   (any block a player walks up to)
+ *   HOUSE.barrier(42, 2, 6, 42, 4, 10, "iron_bars", { openFlag: "eastWing" })  (an opening of the card)
+ */
+export const prefab = (name, x, y, z) => ({
+  name, x, y, z,
+  at: (dx, dy, dz) => ({ x: x + dx, y: y + dy, z: z + dz }),
+  fixture: (id, group, dx, dy, dz, block, states) => ({ id, group, x: x + dx, y: y + dy, z: z + dz, block: mc(block), ...(states ? { states } : {}) }),
+  marker: (id, set, dx, dy, dz, block) => ({ id, set, x: x + dx, y: y + dy, z: z + dz, block: mc(block) }),
+  barrier: (dx0, dy0, dz0, dx1, dy1, dz1, block, opts) => barrier(x + dx0, y + dy0, z + dz0, x + dx1, y + dy1, z + dz1, block, opts),
+});
+
+// ── M27 switch path (switchpath.js) ─────────────────────────────────────────
+/**
+ * The stones of a switch path as BARRIERS: one barrier per group, `${id}0`, `${id}1`, ..., each with
+ * a box per stone, gone at start (closed: false). stones: [[x, y, z, group], ...] in walking order,
+ * y = the stone block (players stand on y + 1). Spread them into BARRIERS: { ...switchStones("bed", STONES) }.
+ * maxOn: how many groups may be up at once (switchPath reads it from here). down: the block a
+ * lowered stone leaves (e.g. "minecraft:black_carpet": a dark spot shows where it will rise; default air). lint proves the layout
+ * solvable and not trivial (tools/worldkit/switchcheck.mjs).
+ */
+export function switchStones(id, stones, block = "minecraft:black_concrete", { maxOn = 2, down } = {}) {
+  const out = {};
+  for (const [x, y, z, g] of stones) {
+    const k = `${id}${g}`;
+    if (!out[k]) out[k] = { ...barrier(x, y, z, x, y, z, block, { closed: false, ...(down ? { openBlock: down } : {}) }), switchPath: { id, stones, maxOn } }; // lint solves it (switchcheck.mjs)
+    else out[k].boxes.push([{ x, y, z }, { x, y, z }]);
+  }
+  return out;
+}
