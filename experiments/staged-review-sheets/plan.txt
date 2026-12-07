@@ -1,0 +1,6 @@
+# staged builder + review on the three sheets other than Teremok, with the fixes from the Sadko build of 2026-12-07
+WF_BUILDER=staged
+WF_REVIEW=1
+examples/sheets/sadko.txt         sadko  Sadko  sdk
+examples/sheets/khavroshechka.txt khavro Khavro khv
+examples/sheets/bremen.txt        bremen Bremen brm
