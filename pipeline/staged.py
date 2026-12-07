@@ -66,9 +66,10 @@ J = lambda o: json.dumps(o, ensure_ascii=False, indent=1)
 STEPS = PLAN["steps"]
 
 # ── checks ──
-def lint():
-    # the playthrough is the bench's (assembled from fragments, partial until the last step): lint checks it in the final verify only
-    hold = os.path.exists(f"{S}/{PT}")
+def lint(keep_pt=False):
+    # the playthrough is the bench's (assembled from fragments, partial until the last step): hidden from the stage checks, except
+    # where its lines are wanted (keep_pt: walk/stand targets of the step gates)
+    hold = os.path.exists(f"{S}/{PT}") and not keep_pt
     if hold: os.rename(f"{S}/{PT}", f"{S}/{PT}.hold")
     try: _, o = sh(f"node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)
     finally:
@@ -196,7 +197,9 @@ SERVER = {"built": None}
 def server_play(upto):
     """Run the playthrough up to step `upto` on the test server: a new step file needs a restart (reload does not see new files)."""
     mechanics(stubs=upto < len(STEPS) - 1); playthrough(upto)
-    f, _ = lint(); bad = [l for l in other_lines(f) if not_later(l, upto)]
+    # with the playthrough of the steps so far: every walk/stand target must be a spot players reach (2026-12-07 sadko: five `stand`
+    # targets in the air or in blocks passed every step gate and failed the final verify, where no stage fixes anything)
+    f, _ = lint(keep_pt=True); bad = [l for l in other_lines(f) if not_later(l, upto)]
     if bad: return bad
     h = sh(f"cat {SC}/map.js {SC}/structures.js | sha1sum")[1][:16]
     up = sh(f"docker ps --format '{{{{.Names}}}}' | grep -x mc-{ID}-test")[0] == 0
@@ -232,6 +235,11 @@ def not_later(l, i):
         if (PLAN.get("finale") or {}).get("step") == st_["id"]: later.add(((PLAN["finale"].get("change")) or {}).get("flag"))
     m = re.search(r'setFlag\("([\w-]+)"\)', l)
     if m and m.group(1) in later: return False
+    # a fixture group named after a plan step is that step's (2026-12-07 sadko: the riddle step's answer buttons had no handler; the
+    # line was skipped until the last step, whose agent could only add an empty stub)
+    g = re.search(r'group "(\w+)" has no HANDLERS\.', l)
+    owner = next((k for k, st_ in enumerate(STEPS) if g and st_["id"] == g.group(1)), None)
+    if owner is not None: return owner <= i
     if i < len(STEPS) - 1 and re.search(r"has no HANDLERS\.|nothing starts it", l): return False
     return True
 def step_gate(i):
@@ -426,8 +434,12 @@ structures.js (барьеры арен):
 {rd(SC + "/story.js")}"""
     raise ValueError(stage)
 NOTES = json.load(open(os.environ["REVIEW_NOTES"])) if os.environ.get("REVIEW_NOTES") else {}
+REPAIR = {}  # stage -> lint lines of a failed final verify (final_repair)
 def notes(label, name):
     ks = [label, name] + ([f"step:{label.split('-', 1)[1]}"] if label.startswith("step") else [])
+    rp = REPAIR.get(name, [])
+    if rp: return "\n\nИТОГОВАЯ ПРОВЕРКА мира нашла (мир собран, бот его проходит; исправь эти строки в своём файле, не ломая остального):\n" + \
+        "\n".join("- " + short(l, 600) for l in rp)
     its = [i for k in ks for i in NOTES.get(k, [])]
     if not its: return ""
     return "\n\nЗАМЕЧАНИЯ РЕЦЕНЗЕНТА к готовому миру (мир уже проходится ботом; исправь эти места, не ломая остальное):\n" + "\n".join(f"- [{i.get('severity')}] {i.get('what')} → {i.get('fix')}" for i in its)
@@ -462,16 +474,32 @@ export const TALK = {{}};
 ''')
     mechanics()
 
-def strip_texts(src):  # story.js without its Russian texts: to check that the texts stage changed only texts
-    s = re.sub(r'"(?:[^"\\]|\\.)*[А-Яа-яЁё](?:[^"\\]|\\.)*"|`[^`]*[А-Яа-яЁё][^`]*`', '"T"', src)
-    # paragraphs of the intro / victory text may be added or removed (2026-12-07 terem wf#6: one more intro line failed 3 times);
-    # not in choices or any other list: there an index or a count means something
-    return re.sub(r'\b(intro|victory)(\s*:\s*\[)\s*(?:"T"\s*,?\s*)+\]', r'\1\2"T"]', s)
+def strip_texts(src):
+    """story.js with every string literal that holds Russian text replaced by "T" and comments dropped: the texts stage may change only those.
+    A left-to-right scan of the JS (comments, '…', "…", `…`), not a regex: a regex could start at a closing quote and swallow
+    the code between two strings (2026-12-07 sadko: `site("camp"T"…` - the check then saw changes that were not there)."""
+    out, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith("//", i): j = src.find("\n", i); j = n if j < 0 else j; i = j; continue
+        if src.startswith("/*", i): j = src.find("*/", i + 2); j = n if j < 0 else j + 2; out.append(" "); i = j; continue
+        if c in "'\"`":
+            j = i + 1
+            while j < n and src[j] != c: j += 2 if src[j] == "\\" else 1
+            lit = src[i:j + 1]; i = j + 1
+            out.append('"T"' if re.search(r"[А-Яа-яЁё]", lit) else lit); continue
+        out.append(c); i += 1
+    s = "".join(out)
+    # paragraphs of the intro / victory text and lore lines may be added or removed (2026-12-07 terem wf#6, sadko); not in choices
+    # or any other list: there an index or a count means something
+    return re.sub(r'\b(intro|victory|lore)(\s*:\s*\[)\s*(?:"T"\s*,?\s*)+\]', r'\1\2"T"]', s)
 def struct_diff(a, b):
     """The first lines where story.js changed besides its texts, for the texts agent (it can't see what the check sees)."""
     import difflib
-    d = [l for l in difflib.unified_diff(a.split("\n"), b.split("\n"), "before", "now", n=0, lineterm="") if l[:1] in "+-" and l[:3] not in ("+++", "---")]
-    return "\n".join(l[:200] for l in d[:8])
+    # two lines of context: "0.3" alone does not say whose TALK got a new key (2026-12-07 sadko: the agent added tsar."0.3" three times
+    # and kept answering that nothing but texts changed)
+    d = [l for l in difflib.unified_diff(a.split("\n"), b.split("\n"), "before", "now", n=2, lineterm="") if l[:3] not in ("+++", "---")]
+    return "\n".join(l[:200] for l in d[:14])
 
 HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS"]}, "fights": {"structures": [r"the arena is open"]},
            # selftest on the server: a barrier's blocks differ from its start state = structures.js builds over it (2026-12-07 terem r5)
@@ -490,7 +518,8 @@ def run_stage(name, i=None):
                          if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
     fails, tried = [], []
     BASE.clear()
-    if name == "structures": BASE.update(norm(l) for l in lint()[0])  # what the skeletons leave is not this stage's fault
+    # what the skeletons leave is not this stage's fault - but in the final repair those lines are the job
+    if name == "structures" and not REPAIR: BASE.update(norm(l) for l in lint()[0])
     for n in range(1, ATTEMPTS + 1):
         if (time.time() - T0) / 60 > LIMIT_MIN: log(event="TOTAL TIME CAP", stage=label); return False
         base = prompt(name, i) + notes(label, name)
@@ -555,5 +584,47 @@ def main():
                 log(event="stage failed, its changes undone, going on", stage=label); continue
             log(event="STOP", stage=label); return 1
     ok = final()
+    if not ok and not ONLY: ok = final_repair()
     log(event="DONE", verify=ok); return 0 if ok else 2
+
+def final_repair():
+    """One round after a failed final verify: its lint lines go to the stage whose file fixes them, then the final verify again.
+    2026-12-07 sadko: the step gates passed, the final verify failed on 8 lint lines (a step text that never names the plate,
+    an arena wider than its radius...), and no stage was asked to fix them: a world the bot won ended as BUILDS."""
+    o = rd(f"{R}/stages/verify-final.txt"); shutil.copy(f"{R}/stages/verify-final.txt", f"{R}/stages/verify-final-before-repair.txt")
+    lines = [l for l in o.split("\n") if l.startswith("FAIL ") and not any(re.search(a, l) for a in ALLOW)]
+    route = {"structures": [], "story": [], "fights": [], "texts": []}; left = []; steps = {}
+    pt = rd(PT).split("\n")
+    def step_of_line(n):  # the step whose fragment the assembled playthrough has at line n (markers "# ── step <id>")
+        for l in reversed(pt[:n]):
+            m = re.match(r"# ── step (\w+)", l)
+            if m: return next((k for k, st_ in enumerate(STEPS) if st_["id"] == m.group(1)), None)
+    for l in lines:
+        m = re.match(r"FAIL playthrough line (\d+):", l)
+        k = step_of_line(int(m.group(1))) if m else None
+        if k is not None: steps.setdefault(k, []).append(l + f"  (это строка твоего tools/play/{k:02d}_{STEPS[k]['id']}.sh)")
+        elif re.search(r"never says|formatted differently", l): route["texts"].append(l)
+        elif re.search(r"FIGHTS\.|arena", l): route["fights"].append(l)
+        elif l.startswith("FAIL structures.js"): route["structures"].append(l)
+        elif l.startswith("FAIL story.js"): route["story"].append(l)
+        else: left.append(l)
+    log(event="final repair", route={k: len(v) for k, v in route.items()} | {f"step{k:02d}": len(v) for k, v in steps.items()},
+        not_routed=[short(l, 300) for l in left[:6]])
+    if left or not (any(route.values()) or steps): return False
+    for k, ls in sorted(steps.items()):
+        REPAIR.clear(); REPAIR["step"] = ls
+        ok = run_stage("step", k)
+        if not ok: log(event="repair stage failed", stage=f"step{k:02d}"); REPAIR.clear(); return False
+    for name in ("structures", "story", "fights", "texts"):
+        if not route[name]: continue
+        REPAIR.clear(); REPAIR[name] = route[name]
+        SNAP.clear(); SNAP.update({f: rd(f) for f in (f"{SC}/story.js", f"{SC}/structures.js")})
+        ok = run_stage(name, None)
+        for f in os.listdir(f"{S}/{SC}"):
+            if f in ("structures.js", "story.js"): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/repair-{name}-final-{f}")
+        if not ok:
+            for f, t in SNAP.items(): wr(f, t)
+            log(event="repair stage failed, its changes undone", stage=name); REPAIR.clear(); return False
+    REPAIR.clear()
+    ok = final(); log(event="final verify after repair", ok=ok); return ok
 sys.exit(main())
