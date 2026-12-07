@@ -206,6 +206,10 @@ def server_play(upto):
     if "still closed" in o:  # BDS sometimes never opens its join port after a re-create: the bench's problem, not the agent's - one fresh retry
         sh(f"tools/worldkit/testserver.sh clean {ID}", 120); time.sleep(10); rc, o = sh(f"timeout 1200 tools/worldkit/testserver.sh start {ID} --fresh", 1300); SERVER["built"] = h
     if "scripts do not load" in o or "open." not in o: return ["test server: " + short(o[-1500:], 1500)]
+    # the same check as the final verify (verify.sh): script errors while the world is built (2026-12-07 terem wf#6: a structure
+    # function threw at y -65 from step 0 on; every step gate passed and only the final verify failed, 60 minutes later)
+    _, errs = sh(f"docker logs mc-{ID}-test 2>&1 | grep -a -E '\\[Scripting\\].*(Error|error)|NOT placed' | grep -v Profiler | tail -10")
+    if errs.strip(): return ["test server - script errors in its log (the final verify fails on them too): " + short(errs.strip(), 1500)]
     rc, o = sh(f"tools/worldkit/bot.sh start {PORT} 2>&1 | tail -1", 300)
     if "joined" not in o and "already" not in o: return ["bot did not join: " + o[-300:]]
     sh("tools/worldkit/mc.sh effect TestBot resistance 99999 255 true", 30)
