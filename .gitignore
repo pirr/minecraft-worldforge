@@ -3,8 +3,8 @@
 # installs, workspaces, caches, job state, logs
 .wf/
 # your builds and sheets
-runs/
-sheets/
+/runs/
+/sheets/
 # downloaded third-party reference data (tools/worldkit/fetch-reference.sh)
 engine/docs/worldbuilding/reference/api/
 engine/docs/worldbuilding/reference/vanilla/
@@ -15,3 +15,4 @@ __pycache__/
 *.pyc
 .pytest_cache/
 node_modules/
+.env.old
