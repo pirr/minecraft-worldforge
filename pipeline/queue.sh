@@ -57,11 +57,16 @@ LOG=$WF_LOGS/queue-$EXP.log; ok=0; fail=0
 for j in "${JOBS[@]}"; do
   IFS=$'\t' read -r n env sheet id name pfx <<<"$j"
   echo "== $(date '+%F %T') [$EXP $n/${#JOBS[@]}] $id  $env" | tee -a "$LOG"
-  ( eval "export $env"; export WF_EXPERIMENT=$EXP; "$P/build-world.sh" "$sheet" "$id" "$name" "$pfx" )
+  # values derived from others by lib/env.sh are dropped, so the build derives them again from this line's settings
+  # (a plan that changes WF_MODEL_PLANNER also changes the reviewer; WF_TEST_PORT also the port the tools use)
+  rf=$(mktemp)
+  ( unset WF_MODEL_PLANNER WF_MODEL_WRITER WF_MODEL_REVIEW TEST_PORT PB_PORT
+    eval "export $env"; export WF_EXPERIMENT=$EXP WF_RUN_DIR_FILE=$rf; "$P/build-world.sh" "$sheet" "$id" "$name" "$pfx" )
   rc=$?
-  r=$(ls -td "$WF_RUNS"/*-world-"$id"* 2>/dev/null | head -1)
+  r=$(cat "$rf" 2>/dev/null); rm -f "$rf"
   v=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('verdict'))" "$r/score.json" 2>/dev/null || echo "no verdict")
-  echo "== $(date '+%F %T') [$EXP $n/${#JOBS[@]}] $id: $v (exit $rc, ${r#$WF_ROOT/})" | tee -a "$LOG"
+  [ -n "$r" ] || v="no run folder"
+  echo "== $(date '+%F %T') [$EXP $n/${#JOBS[@]}] $id: $v (exit $rc${r:+, ${r#$WF_ROOT/}})" | tee -a "$LOG"
   [ $rc = 0 ] && ok=$((ok + 1)) || fail=$((fail + 1))
   [ $rc = 143 ] && { echo "stopped"; exit 143; }
 done

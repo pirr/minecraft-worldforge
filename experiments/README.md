@@ -15,7 +15,9 @@ examples/sheets/sadko.txt   sadko Sadko sdk --staged    # --staged / --single, -
 examples/sheets/sadko.txt   sadko Sadko sdk WF_MODEL_BUILDER=other-model   # VAR=value for this line only
 ```
 
-Any setting of `.env` can be changed this way (model, thinking, `WF_BUILD_LIMIT`...). Sheet paths are relative to
+Any setting of `.env` can be changed this way (model, thinking, `WF_BUILD_LIMIT`...). `WF_MODEL_BUILDER` changes the
+builder only (the planner and the reviewer keep `WF_MODEL_PLANNER` of `.env`): set both to change the whole pipeline.
+With a local server that serves one model at a time (llama.cpp), switching models also needs `WF_LLM_START`. Sheet paths are relative to
 the repository root (or absolute).
 
 ## Rules that keep results comparable

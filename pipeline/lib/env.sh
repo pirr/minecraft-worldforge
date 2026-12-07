@@ -94,7 +94,8 @@ wf_lock_model() {  # $1 = what holds it (shown to the ones that wait)
   mkdir -p "$(dirname "$L")"
   while ! mkdir "$L" 2>/dev/null; do
     pid=$(cat "$L/pid" 2>/dev/null)
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$L"; continue; fi
+    # a dead holder: take over, but only if the lock still is that holder's (another waiter may have just taken it)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then [ "$(cat "$L/pid" 2>/dev/null)" = "$pid" ] && rm -rf "$L"; continue; fi
     if [ -z "$pid" ] && [ -n "$(find "$L" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rm -rf "$L"; continue; fi
     [ $said = 0 ] && { echo "== $(date '+%T') waiting for the model: $(cat "$L/who" 2>/dev/null || echo 'another job') holds it"; said=1; }
     sleep 15
