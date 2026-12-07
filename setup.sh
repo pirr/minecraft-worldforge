@@ -59,6 +59,12 @@ preset() {  # $1 provider -> sets API, BASE default, NEEDS_KEY, EFFORT
 }
 ask() { local q=$1 def=${2:-} a; if [ $YES = 1 ]; then REPLY=$def; return; fi; read -r -p "$q${def:+ [$def]}: " a; REPLY=${a:-$def}; }
 
+# a local setting of the old .env survives a new setup (paths, ports, model server commands); $2 = default, "" = commented out
+keep() {
+  local v; v=$(grep -E "^$1=" .env.old 2>/dev/null | head -1 | cut -d= -f2-)
+  if [ -n "$v" ]; then echo "$1=$v"; elif [ -n "$2" ]; then echo "$1=$2"; else echo "#$1="; fi
+}
+
 configure() {
   echo; echo "Model:"
   if [ -f .env ] && [ -z "$PROVIDER" ]; then
@@ -94,6 +100,7 @@ EOF
   [ -z "$PMODEL" ] && { ask "  model id for the planner/reviewer (same is fine)" "$MODEL"; PMODEL=$REPLY; }
   local ctx=131072; [ "$API" = anthropic-messages ] && ctx=1000000
   ask "  context window of the model in tokens (64K+ needed, 128K+ recommended)" $ctx; ctx=$REPLY
+  rm -f .env.old; [ -f .env ] && cp -p .env .env.old
   cat >.env <<EOF
 # worldforge settings (written by ./setup.sh; edit freely, then run ./setup.sh again to apply)
 WF_PROVIDER=$PROVIDER
@@ -116,16 +123,19 @@ WF_SEND_EFFORT=$EFFORT
 # 0 = the model has no thinking mode
 WF_REASONING=1
 # optional commands to start/stop a local model server around each job, e.g. "docker start llama" / "docker stop llama"
-#WF_LLM_START=
-#WF_LLM_STOP=
+$(keep WF_LLM_START "")
+$(keep WF_LLM_STOP "")
+# where builds and sheets go (outside the code, so a fresh clone or a second copy of the code does not touch them)
+$(keep WF_RUNS "")
+$(keep WF_SHEETS "")
 # ports: test server of a build, play server for your own games
-WF_TEST_PORT=19242
-WF_PLAY_PORT=19742
+$(keep WF_TEST_PORT 19242)
+$(keep WF_PLAY_PORT 19742)
 # web UI: 127.0.0.1 = this computer only; 0.0.0.0 = your network too (no login!)
-WF_STUDIO_HOST=127.0.0.1
-WF_STUDIO_PORT=8790
+$(keep WF_STUDIO_HOST 127.0.0.1)
+$(keep WF_STUDIO_PORT 8790)
 EOF
-  chmod 600 .env
+  chmod 600 .env; rm -f .env.old
   ok ".env written ($PROVIDER, $MODEL)"
 }
 

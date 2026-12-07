@@ -121,6 +121,9 @@ under **Play → Friends → LAN Games**. Each player needs their own Microsoft 
 
 ## Contributing
 
+How to change the engine or the pipeline and measure the effect (experiments, a second copy of the code, the
+results table): [docs/workflow.md](docs/workflow.md).
+
 Issues and pull requests are welcome — especially build transcripts of models not listed in STATUS.md, and fixes
 for the items in its "known problems". Please run `cd studio && ../.wf/venv/bin/python -m pytest -q tests` before
 sending UI/API changes.

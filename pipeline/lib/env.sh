@@ -84,3 +84,51 @@ wf_fresh_workspace() {
   wf_rm "$1"; mkdir -p "$1"
   cp -a "$WF_ENGINE/." "$1/"
 }
+
+# ── the model is shared by every worldforge copy on this machine (a dev checkout, an experiments worktree, the studio):
+# one model job at a time. A lock folder (not flock: background processes of a build, e.g. docker logs -f, would inherit
+# an flock fd and keep the lock after the build). A lock whose process is gone is taken over.
+export WF_LOCK=${WF_LOCK:-$HOME/.cache/worldforge/model.lock}
+wf_lock_model() {  # $1 = what holds it (shown to the ones that wait)
+  local L=$WF_LOCK said=0 pid
+  mkdir -p "$(dirname "$L")"
+  while ! mkdir "$L" 2>/dev/null; do
+    pid=$(cat "$L/pid" 2>/dev/null)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$L"; continue; fi
+    if [ -z "$pid" ] && [ -n "$(find "$L" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rm -rf "$L"; continue; fi
+    [ $said = 0 ] && { echo "== $(date '+%T') waiting for the model: $(cat "$L/who" 2>/dev/null || echo 'another job') holds it"; said=1; }
+    sleep 15
+  done
+  echo $$ >"$L/pid"; echo "${1:-a job} (pid $$, $WF_ROOT)" >"$L/who"
+  WF_LOCK_HELD=1
+  [ $said = 1 ] && echo "== $(date '+%T') got the model"
+  return 0
+}
+wf_unlock_model() {
+  [ "${WF_LOCK_HELD:-0}" = 1 ] && [ "$(cat "$WF_LOCK/pid" 2>/dev/null)" = "$$" ] && rm -rf "$WF_LOCK"
+  WF_LOCK_HELD=0
+}
+
+# what a run was made with: code version and model settings -> <run>/run-info.json (read by pipeline/results.py)
+wf_run_info() {  # $1 = run folder, $2 = sheet file
+  python3 - "$1/run-info.json" "$2" <<'PY'
+import json, os, subprocess, sys, time
+def git(*a):
+    try: return subprocess.run(["git", "-C", os.environ["WF_ROOT"], *a], capture_output=True, text=True, timeout=10).stdout.rstrip("\n")
+    except Exception: return ""
+e = os.environ.get
+info = {
+    "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    "code": git("describe", "--tags", "--always", "--dirty"), "commit": git("rev-parse", "HEAD"),
+    "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "dirty_files": [l[3:] for l in git("status", "--porcelain", "--untracked-files=no").splitlines()],
+    "experiment": e("WF_EXPERIMENT", ""), "repeat": e("WF_REPEAT", ""),
+    "sheet": sys.argv[2], "id": e("PB_ID"), "name": e("PB_NAME"), "prefix": e("PB_PFX"),
+    "provider": e("WF_PROVIDER", ""), "api": e("WF_API", ""), "base_url": e("WF_BASE_URL", ""),
+    "model_builder": e("WF_MODEL_BUILDER"), "model_planner": e("WF_MODEL_PLANNER"), "model_review": e("WF_MODEL_REVIEW"),
+    "thinking_builder": e("WF_THINKING_BUILDER"), "thinking_planner": e("WF_THINKING_PLANNER"),
+    "builder": e("WF_BUILDER", "single"), "review": e("WF_REVIEW", "0") == "1",
+    "context": e("WF_CONTEXT", ""), "build_limit_s": int(e("WF_BUILD_LIMIT", "5400"))
+}
+json.dump(info, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
+PY
+}
