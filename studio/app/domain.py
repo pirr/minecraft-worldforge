@@ -58,6 +58,9 @@ class ActiveUnit:
     since: Optional[float] = None     # unix time it started
     run_dir: Optional[str] = None     # the bench run in progress (runs/<dir> without score.json, started after it)
     job_id: Optional[str] = None      # the studio job that owns it, if any
+    stage: str = ""                   # builds: where it is now (as on a build's page), also for builds started elsewhere
+    stage_detail: str = ""
+    now: str = ""                     # builds: the running agent's last action
 
 
 @dataclass
@@ -199,12 +202,15 @@ class Job:
 
 @dataclass
 class BuildProgress:
-    job: Job
+    job: Optional[Job]         # None: a build the studio did not start
     stage: str                 # Russian, e.g. "план", "сборка: map", "проверка"
     stage_detail: str = ""
     minutes: float = 0.0
     run_dir: Optional[str] = None
     stages: list[dict] = field(default_factory=list)   # staged.log events (builder=staged)
+    now: str = ""              # what the running agent did last, e.g. "команда: node tools/worldkit/lint.mjs …"
+    now_ago: Optional[float] = None    # minutes since that action
+    timeline: list[dict] = field(default_factory=list)  # build phases from the job log: {t, text}
 
 
 @dataclass

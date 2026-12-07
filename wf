@@ -38,7 +38,8 @@ Background jobs:
   ./wf log [build|sheet|queue]        follow a job's log
   ./wf stop [build|sheet|queue]       stop it (and its test server)
 
-  ./wf studio                         web UI (http://127.0.0.1:8790 by default; WF_STUDIO_HOST/PORT in .env)
+  ./wf studio [uvicorn options]       web UI (http://127.0.0.1:8790 by default; WF_STUDIO_HOST/PORT in .env;
+                                      e.g. --reload restarts it when the studio code changes)
 EOF
 }
 
@@ -46,8 +47,14 @@ run_or_bg() {  # $1 = job name, $2 = bg flag, rest = command
   local name=$1 bg=$2; shift 2
   if [ "$bg" = 1 ]; then "$P/lib/bg.sh" start "$name" "$WF_LOGS/$name.log" "$@"
   else
-    if "$P/lib/bg.sh" running "$name"; then echo "a $name job is already running in the background (./wf jobs)"; exit 1; fi
-    "$@"
+    if "$P/lib/bg.sh" running "$name"; then echo "a $name job is already running (./wf jobs)"; exit 1; fi
+    # registered as the job too (pid of this shell, marked "fg"), so ./wf jobs, the studio and other builds see it
+    local J=$WF_HOME/jobs; mkdir -p "$J"
+    rm -f "$J/$name.rc"; printf '%s\n' "$*" >"$J/$name.cmd"; date +%s >"$J/$name.started"; echo terminal >"$J/$name.log"
+    echo $$ >"$J/$name.pid"; : >"$J/$name.fg"
+    "$@"; local rc=$?
+    echo $rc >"$J/$name.rc"; rm -f "$J/$name.fg"
+    return $rc
   fi
 }
 
@@ -120,12 +127,12 @@ WF_STUDIO_PORT=%s
     j=${1:-build}
     # the world id of a build job, to remove its test server if the build could not do it itself (killed)
     id=$(awk '{for (i = 1; i < NF; i++) if ($i ~ /build-world\.sh$/) {print $(i + 2); exit}}' "$WF_HOME/jobs/$j.cmd" 2>/dev/null)
-    "$P/lib/bg.sh" stop "$j"
+    "$P/lib/bg.sh" stop "$j" || exit 1   # a build in a terminal is not stopped from here (Ctrl+C there)
     if [[ ${id:-} =~ ^[a-z][a-z0-9]+$ ]] && docker rm -f "mc-$id-test" >/dev/null 2>&1; then echo "removed test server mc-$id-test"; fi ;;
   studio)
     [ -x "$WF_HOME/venv/bin/uvicorn" ] || { echo "the studio is not installed: run ./setup.sh"; exit 1; }
     cd "$ROOT/studio"
     echo "worldforge studio: http://${WF_STUDIO_HOST:-127.0.0.1}:${WF_STUDIO_PORT:-8790}"
-    exec "$WF_HOME/venv/bin/uvicorn" --factory app.main:make_app --host "${WF_STUDIO_HOST:-127.0.0.1}" --port "${WF_STUDIO_PORT:-8790}" --no-access-log ;;
+    exec "$WF_HOME/venv/bin/uvicorn" --factory app.main:make_app --host "${WF_STUDIO_HOST:-127.0.0.1}" --port "${WF_STUDIO_PORT:-8790}" --no-access-log "$@" ;;
   *) echo "unknown command: $cmd"; usage; exit 1 ;;
 esac

@@ -23,6 +23,8 @@ trap 'docker rm -f "mc-$ID-test" >/dev/null 2>&1; exit 143' TERM INT
 R=$WF_RUNS/$(date +%m%d-%H%M)-world-$ID; [ -e "$R" ] && R=$R-$(date +%S)
 mkdir -p "$R/planner/session"
 echo "run folder: $R"; [ -n "${WF_RUN_DIR_FILE:-}" ] && echo "$R" >"$WF_RUN_DIR_FILE"
+# phases: on the terminal/log and in the run (the studio shows them for builds it did not start)
+mark() { echo "== $(date '+%T') $*" | tee -a "$R/phases.txt"; }
 wf_run_info "$R" "$SHEET"
 # the agent's model list follows this build's settings (a queue line may change the model, the URL or the context)
 python3 "$P/lib/gen-models.py" >/dev/null || { echo "could not write the model list"; exit 1; }
@@ -70,12 +72,12 @@ plan_once() {  # $1 = prompt file, $2 = tag
     "$PI" --model "wf/$WF_MODEL_PLANNER" --thinking "$WF_THINKING_PLANNER" -p --session-dir "$R/planner/session" -e "$P/guard.ts" --no-context-files "$(cat "$1")" </dev/null >>"$R/planner/stdout.txt" 2>>"$R/planner/stderr.txt" )
   echo "planner $2 exit $?" >>"$R/planner/log.txt"
 }
-echo "== $(date '+%T') planner: writing the plan"
+mark "planner: writing the plan"
 t0=$(date +%s); plan_once "$R/planner/prompt.txt" first
 for fix in 1 2; do
   ( cd "$PW" && node planlint.mjs PLAN.json SHEET.txt ) >"$R/planner/planlint.txt" 2>&1 && break
   [ -f "$PW/PLAN.json" ] || echo "no PLAN.json" >>"$R/planner/planlint.txt"
-  echo "== $(date '+%T') planner: fixing the plan (try $fix)"
+  mark "planner: fixing the plan (try $fix)"
   { echo "Ты — сценарист. В папке $PW лежит план мира PLAN.json (формат docs/PLAN-SCHEMA.md, лист SHEET.txt), но проверка"
     echo "node planlint.mjs PLAN.json SHEET.txt его не пропускает. Исправь в PLAN.json то, на что указывают строки FAIL (замысел, места и тексты не упрощай),"
     echo "запусти проверку снова и повторяй, пока не будет PLANLINT PASS. Работай только в этой папке. Вывод проверки:"; echo; cat "$R/planner/planlint.txt"; } >"$R/planner/prompt-fix$fix.txt"
@@ -85,14 +87,14 @@ done
 echo $(( $(date +%s) - t0 )) >"$R/planner/wall-seconds.txt"
 [ -f "$PW/PLAN.json" ] && cp "$PW/PLAN.json" "$R/plan.json"
 if [ $pl != 0 ] || [ ! -f "$R/plan.json" ]; then echo '{"verdict": "PLAN-FAIL"}' >"$R/score.json"; echo "PLAN-FAIL: $(tail -1 "$R/planner/planlint.txt")"; exit 1; fi
-echo "== $(date '+%T') plan ok in $(cat "$R/planner/wall-seconds.txt") s: $(tail -1 "$R/planner/planlint.txt")"
+mark "plan ok in $(cat "$R/planner/wall-seconds.txt") s: $(tail -1 "$R/planner/planlint.txt")"
 python3 -c "
 import json, os; f = '$RECENT'; r = json.load(open(f)) if os.path.exists(f) else []
 r += [x.get('question', '') for x in json.load(open('$R/plan.json')).get('riddles') or []]; json.dump(r[-8:], open(f, 'w'), ensure_ascii=False, indent=1)"
 
 # ── plan review: issues go back to the planner, one cycle ──
 if [ "${WF_REVIEW:-0}" = 1 ]; then
-  echo "== $(date '+%T') reviewer: checking the plan"
+  mark "reviewer: checking the plan"
   cp "$R/plan.json" "$R/plan-before-review.json"
   python3 "$P/reviewer.py" plan "$R" >>"$R/planner/log.txt" 2>&1
   rv=$(ls "$R"/review-plan-*.json 2>/dev/null | tail -1)
@@ -109,7 +111,7 @@ fi
 
 # ── builder ──
 export PLAN_SRC=$R/plan.json SHEET_SRC=$R/sheet.txt
-echo "== $(date '+%T') builder (${WF_BUILDER:-single}): building the world"
+mark "builder (${WF_BUILDER:-single}): building the world"
 if [ "${WF_BUILDER:-single}" = single ]; then
   RUN_DIR=$R "$P/builder.sh"
 else
@@ -123,11 +125,11 @@ fi
 
 # ── world review: after a PASS, issues go to the stage that owns them (one cycle), then the check again ──
 if [ "${WF_REVIEW:-0}" = 1 ] && grep -q '"verdict": "PASS"' "$R/score.json" 2>/dev/null; then
-  echo "== $(date '+%T') reviewer: checking the world"
+  mark "reviewer: checking the world"
   python3 "$P/reviewer.py" world "$R" >>"$R/review.log" 2>&1
   [ "${WF_REVIEW_FIX:-1}" = 1 ] && python3 "$P/reviewfix.py" "$WF_MODEL_BUILDER" "$R" >>"$R/review.log" 2>&1
 fi
 v=$(python3 -c "import json; print(json.load(open('$R/score.json')).get('verdict'))" 2>/dev/null || echo "?")
-echo "== $(date '+%T') done: verdict $v - $R"
+mark "done: verdict $v - $R"
 [ "${WF_PLAY:-0}" = 1 ] && [ "$v" = PASS ] && "$P/play-world.sh" "$R"
 true

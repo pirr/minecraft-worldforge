@@ -19,6 +19,7 @@ case "${1:-status}" in
     echo "started $name (pid $!): log $log" ;;
   stop)
     name=${2:?name}; alive "$name" || { echo "$name is not running"; exit 0; }
+    [ -f "$J/$name.fg" ] && { echo "$name runs in a terminal (pid $(cat "$J/$name.pid")): stop it there with Ctrl+C"; exit 1; }
     p=$(cat "$J/$name.pid"); kill -TERM -- "-$p" 2>/dev/null
     for _ in $(seq 20); do alive "$name" || break; sleep 1; done
     alive "$name" && kill -KILL -- "-$p" 2>/dev/null
@@ -27,7 +28,7 @@ case "${1:-status}" in
   status)
     for f in "$J"/*.pid; do
       [ -e "$f" ] || continue; n=$(basename "$f" .pid); [ -n "${2:-}" ] && [ "$n" != "$2" ] && continue
-      if alive "$n"; then echo "$n: running since $(date -d @"$(cat "$J/$n.started")" '+%F %T') - $(cat "$J/$n.cmd")"
+      if alive "$n"; then echo "$n: running$([ -f "$J/$n.fg" ] && echo " in a terminal") since $(date -d @"$(cat "$J/$n.started")" '+%F %T') - $(cat "$J/$n.cmd")"
       elif [ -f "$J/$n.rc" ]; then echo "$n: exited $(cat "$J/$n.rc")"; else echo "$n: unknown"; fi
     done ;;
   *) sed -n '2,6p' "$0"; exit 1 ;;

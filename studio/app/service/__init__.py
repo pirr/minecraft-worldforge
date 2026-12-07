@@ -44,7 +44,7 @@ def build_services(infra: Infra, settings: Settings) -> Services:
     sheets = SheetsService(ctx, status, jobs, catalog)
     builds = BuildsService(ctx, status, jobs, sheets)
     worlds = WorldsService(ctx, catalog)
-    status.worlds = worlds
+    status.worlds, status.builds = worlds, builds
     play = PlayService(ctx, status, jobs, worlds)
     return Services(status, jobs, catalog, sheets, builds, worlds, play)
 

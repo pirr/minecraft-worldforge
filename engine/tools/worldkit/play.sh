@@ -19,7 +19,8 @@
 #   site grove; winfight;  expect done
 #   summary
 #
-#   talk <npc>             open the NPC as the bot (first button = the talk step, or the first offer)
+#   talk <npc>             open the NPC as the bot (first button = the talk step, or the first offer); the bot must
+#                          stand within 5 blocks of it (TALK_R), as a player would - else FAIL
 #   answer <npc> <n>       press button n (0 = first) of the NPC's talk step with choices
 #   press <fixture id>     the fixture's real handler (a lever is flipped first, like a pull);
 #                          the bot must be near it: site / walk / tpto first
@@ -51,7 +52,21 @@ expect() {
   k=$(key)
   if [ "$k" = "$1" ]; then PASSES=$((PASSES + 1)); echo "PASS step is $1"; else FAILS=$((FAILS + 1)); echo "FAIL expected step $1, but it is $k ($(step))"; fi
 }
-talk() { echo "== talk $1"; mcq execute as TestBot run scriptevent "$X:npc" "$1"; sleep 3; }
+# talk <npc>: as a player does - only next to the NPC (2026-12-07 teremok: the bot talked from the porch to a frog inside
+# the closed terem; a player could never reach her and the riddle step could not be done). The NPC must be within
+# TALK_R blocks (default 5) of TestBot: stand next to it first.
+talk() {
+  local o
+  echo "== talk $1"
+  o=$("$WK/mc.sh" -c "$C" "execute as TestBot at @s if entity @e[tag=${X}_npc_$1,r=${TALK_R:-5}]" 2>&1 | tail -1)
+  if grep -q "test failed" <<<"$o"; then
+    FAILS=$((FAILS + 1))
+    echo "FAIL talk $1: TestBot is not within ${TALK_R:-5} blocks of $1 - players talk face to face: stand next to the NPC first (and if players can't get there, move the NPC)"
+    return 0
+  fi
+  grep -q "test passed" <<<"$o" || echo "note: could not check the distance to $1 ($o)"
+  mcq execute as TestBot run scriptevent "$X:npc" "$1"; sleep 3
+}
 answer() { echo "== answer $1 $2"; dbgq answer "$1" "$2"; sleep 1; }
 site() {
   local before after secs
