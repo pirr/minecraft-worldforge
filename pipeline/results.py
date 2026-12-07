@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import json
 import os
 import statistics
@@ -45,6 +46,27 @@ def text(path):
         return ""
 
 
+def parse_time(t: str) -> float | None:
+    for fmt in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            d = datetime.datetime.strptime(t.strip(), fmt)
+            return (d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)).timestamp()
+        except ValueError:
+            pass
+    return None
+
+
+def started(run_dir: str, info: dict) -> tuple[float | None, str]:
+    """When the run began: run-info.json, launched-at.txt (UTC), else the oldest file of the folder (a run made by
+    hand, e.g. a rerun of one stage, has neither)."""
+    for t in (info.get("started", ""), text(os.path.join(run_dir, "launched-at.txt"))):
+        ts = parse_time(t) if t else None
+        if ts:
+            return ts, "record"
+    times = [e.stat().st_mtime for e in os.scandir(run_dir) if e.is_file() and e.name != "score.json"]
+    return (min(times), "files") if times else (None, "")
+
+
 def row(run_dir: str) -> dict | None:
     name = os.path.basename(run_dir)
     info, score = load(os.path.join(run_dir, "run-info.json")), load(os.path.join(run_dir, "score.json"))
@@ -53,14 +75,10 @@ def row(run_dir: str) -> dict | None:
     metrics, checks = load(os.path.join(run_dir, "metrics.json")), score.get("checks", {})
     wall = text(os.path.join(run_dir, "wall-seconds.txt"))
     wall_min = round(int(wall) / 60, 1) if wall.isdigit() else metrics.get("wall_min", "")
+    start, how = started(run_dir, info)
     total = ""
-    if info.get("started") and os.path.exists(os.path.join(run_dir, "score.json")):
-        import time
-        try:
-            t0 = time.mktime(time.strptime(info["started"][:19], "%Y-%m-%dT%H:%M:%S"))
-            total = round((os.path.getmtime(os.path.join(run_dir, "score.json")) - t0) / 60, 1)
-        except ValueError:
-            pass
+    if start and score:
+        total = round((os.path.getmtime(os.path.join(run_dir, "score.json")) - start) / 60, 1)
     limit = info.get("build_limit_s", 5400)
     sheet = os.path.splitext(os.path.basename(info.get("sheet", "")))[0] or text(os.path.join(run_dir, "sheet-name.txt"))
     tps = metrics.get("tok_per_s")
@@ -69,6 +87,8 @@ def row(run_dir: str) -> dict | None:
         notes.append("uncommitted changes: " + " ".join(info["dirty_files"][:5]))
     if not score:
         notes.append("no verdict (running or stopped)")
+    if total != "" and how == "files":
+        notes.append("time from file dates (no start record)")
     return {
         "run": name, "date": (info.get("started") or "")[:10], "harness": "worldforge", "code": info.get("code", ""),
         "experiment": info.get("experiment", ""), "provider": info.get("provider", ""),
