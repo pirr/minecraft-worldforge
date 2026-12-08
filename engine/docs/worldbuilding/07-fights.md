@@ -118,13 +118,34 @@ node tools/worldkit/mob.mjs <id> --list                       # models, and the 
 
 ## Fights for children
 
-- **Monsters:** zombie, husk, drowned, skeleton, stray, spider, cave spider, witch, slime.
+- **Monsters:** zombie, husk, drowned, skeleton, stray, spider, cave spider, witch, slime, zombie villager,
+  bogged (a mossy skeleton, poison arrows), breeze (jumps, blows players back with wind charges), pillager
+  (crossbow), magma cube, silverfish (all checked to spawn on BDS 1.26.70, 2026-12-08).
   A named one makes a fine story enemy ("§8Волк" can be a husk). **Not:** vindicator, ravager,
   evoker, warden, wither, piglin brute — they hit for 10+ or are frightening; lint warns.
 - **Bosses:** a witch, stray, skeleton or zombie with `hp: 6..10` and phases that add helpers.
 - **Armour grows with the story:** the KIT is leather; give chainmail, then iron, in `REWARDS`
   every chapter or two (`armor: [["Chest", "chainmail_chestplate"], ...]`). lint warns when no
   reward has armour. A boss fight in leather is too hard for a child.
+
+## Variety: not the same monsters in every world
+
+Up to 2026-12-08 all 30 planned worlds fought zombies, skeletons, spiders and a witch (and their husk, drowned,
+stray, cave spider skins); a child who played two worlds said "мобы опять одни и те же". planlint fails a plan
+whose fights bring fewer than **2 kinds beyond those eight**, and warns below 4 kinds in all.
+- Pick monsters from the story: a breeze for a wind spirit or a storm, bogged for a swamp or a drowned
+  village, silverfish for a crumbling cellar, magma cubes for a smithy or a fire pit, pillagers for robbers
+  with crossbows, slimes for a bog creature, a zombie villager for a cursed townsman.
+- Each fight adds one new kind the player has not met yet in this world.
+- A creature the game doesn't have (a dragon, a serpent): a generated mob (below).
+
+## Enemies of a step (not a fight) stay for the whole step
+
+Archers on a river bank, a guard at a gate: spawn them **once** when the step starts (or when a player comes
+within reach of the step's place) and remove them when the step is done. Never spawn them while a player stands
+on a spot and remove them when he steps off (2026-12-08 bremen bridge: the robbers appeared on each log and
+vanished between logs - they flickered and threatened nothing). To make them dangerous only part of the time,
+change what they do (look away, stop shooting: weakness, no bow), not whether they exist.
 
 ## Designing a good fight (02, 03)
 

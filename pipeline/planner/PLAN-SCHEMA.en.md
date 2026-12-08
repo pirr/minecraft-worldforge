@@ -50,7 +50,7 @@ Water (a pond, a stream, a lake) is a separate object `water`.
   "fights": {                     // all fights (main, guards, finale)
     "<id>": { "site": "<site id>", "goal": "<the fight's goal besides «kill them all»>",
               "trigger": "<step|manual|auto>", "step": "<step id or null>",
-              "waves": [ [ { "type": "<zombie|husk|drowned|skeleton|stray|spider|cave_spider|witch|slime>", "count": 2, "name": "<name, ru, or null>" } ] ],
+              "waves": [ [ { "type": "<zombie|husk|drowned|skeleton|stray|spider|cave_spider|witch|slime|zombie_villager|bogged|breeze|pillager|magma_cube|silverfish>", "count": 2, "name": "<name, ru, or null>" } ] ],
               "boss": null,         // or { "type": "...", "name": "<ru>", "hp": 6..10, "phases": ["<what changes>"] }
               "spawnFrom": "<where they come from: 2 sides, from the forest, from across the river>",
               "arena": null }       // or { "ring": true, "r": 9, "wallHeight": 3, "gap": "<side of the opening>", "closes": true }

@@ -32,7 +32,7 @@ function findSpawn(cx, cz, spread = 2) {
   return { x: cx + 0.5, y: geo.G + geo.column(Math.floor(cx), Math.floor(cz)).h + 1, z: cz + 0.5 };
 }
 
-const UNDEAD = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "wither_skeleton", "zombie_villager"]);
+const UNDEAD = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "wither_skeleton", "zombie_villager", "bogged"]);
 
 export function spawnMob(spec, loc, tag = "tpl_mob") {
   const d = ow();

@@ -48,7 +48,7 @@ z ≈ 0. Место (site) — плоский круг `{x, z, r}`: должно
   "fights": {                     // все бои (основные, охрана, финал)
     "<id>": { "site": "<id места>", "goal": "<цель боя кроме «убей всех»>",
               "trigger": "<step|manual|auto>", "step": "<id шага или null>",
-              "waves": [ [ { "type": "<zombie|husk|drowned|skeleton|stray|spider|cave_spider|witch|slime>", "count": 2, "name": "<имя или null>" } ] ],
+              "waves": [ [ { "type": "<zombie|husk|drowned|skeleton|stray|spider|cave_spider|witch|slime|zombie_villager|bogged|breeze|pillager|magma_cube|silverfish>", "count": 2, "name": "<имя или null>" } ] ],
               "boss": null,         // или { "type": "...", "name": "...", "hp": 6..10, "phases": ["<что меняется>"] }
               "spawnFrom": "<откуда идут: 2 стороны, из леса, из-за реки>",
               "arena": null }       // или { "ring": true, "r": 9, "wallHeight": 3, "gap": "<сторона прохода>", "closes": true }

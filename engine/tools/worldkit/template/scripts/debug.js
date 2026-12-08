@@ -7,7 +7,7 @@ import { world } from "@minecraft/server";
 import * as geo from "./geo.js";
 import { log, ow, loadArea, unloadArea, sleep, everyone, makeItem } from "./util.js";
 import { BARRIERS, MARKERS, FIXTURES, generateWorld, repairWorld } from "./gen.js";
-import { NPCS, FIGHTS, CAMPS } from "./story.js";
+import { NPCS, FIGHTS, CAMPS, CHAPTERS } from "./story.js";
 import * as C from "./campaign.js";
 import { startFight, fightState, spawnMob } from "./combat.js";
 import { bossRun } from "./bossmoves.js";
@@ -181,6 +181,32 @@ async function selfTest() {
       let over = null; const fy = Math.floor(f.y);
       for (let y = fy + 1; y <= fy + 28 && !over; y++) { const t = id({ x: f.x, y, z: f.z }); if (t && t !== "minecraft:air") over = [y, t]; }
       ok(!over, `fixture ${f.id}: target at ${f.x} ${fy} ${f.z} is covered - ${over?.[1]} at y ${over?.[0]} above it (an arrow must reach it from above: put the target on top of its post, nothing over it)`);
+    }
+    // a target must be SEEN from where its shooter stands (2026-12-08 bremen: the target stood 9 blocks behind two walls,
+    // level with their tops - from the plate and the cat it was invisible, the player never found it). Shooter spots: the
+    // other fixtures of its group (the plate "stand here, then shoot"), else the `at` of the step whose reward is the group.
+    // Eye at the spot's ground + 1.6; the line to the target's centre may pass air, water, plants, plates, glass panes.
+    const passable = (t) => !t || t === "minecraft:air" || /water|glass|pane|plate|carpet|grass|fern|flower|leaf_litter|torch|button|lever|rail|vine|sapling|bush|snow_layer|banner|sign|bars|fence_gate|ladder|tripwire/.test(t);
+    const sees = (from, f) => {
+      const to = { x: f.x + 0.5, y: Math.floor(f.y) + 0.5, z: f.z + 0.5 };
+      const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), n = Math.ceil(d * 4);
+      for (let i = 1; i < n; i++) {
+        const q = { x: Math.floor(from.x + ((to.x - from.x) * i) / n), y: Math.floor(from.y + ((to.y - from.y) * i) / n), z: Math.floor(from.z + ((to.z - from.z) * i) / n) };
+        if (q.x === f.x && q.y === Math.floor(f.y) && q.z === f.z) break;
+        const t = id(q);
+        if (!passable(t)) return [false, `${t} at ${q.x} ${q.y} ${q.z}`];
+      }
+      return [true, ""];
+    };
+    for (const f of FIXTURES) {
+      if (!inside(f.x) || f.block !== "minecraft:target") continue;
+      const spots = FIXTURES.filter((g) => g.group === f.group && g.block !== "minecraft:target" && inside(g.x)).map((g) => ({ x: g.x + 0.5, y: Math.floor(g.y) + 1.6, z: g.z + 0.5, what: `fixture ${g.id}` }));
+      if (!spots.length)
+        for (const ch of CHAPTERS ?? []) for (const st of ch.steps ?? []) if (st.reward === f.group && Array.isArray(st.at) && inside(st.at[0]))
+          spots.push({ x: st.at[0] + 0.5, y: geo.ground(st.at[0], st.at[1]) + 1.6, z: st.at[1] + 0.5, what: `step at ${st.at[0]} ${st.at[1]}` });
+      if (!spots.length) continue;
+      const seen = spots.map((sp) => [sp, ...sees(sp, f)]);
+      ok(seen.some(([, v]) => v), `fixture ${f.id}: target at ${f.x} ${Math.floor(f.y)} ${f.z} is not visible from where its shooter stands - ${seen.map(([sp, , why]) => `from ${sp.what}: blocked by ${why}`).join("; ")} (raise it above the walls or move it in front of them: the player must see it)`);
     }
     const standable = (pos, what) => {
       const below = id({ x: Math.floor(pos.x), y: pos.y - 1, z: Math.floor(pos.z) });

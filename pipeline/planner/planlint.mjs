@@ -25,7 +25,10 @@ const FAMILY = { M1: "EXPLORE", M2: "COOP", M3: "FIGHT", M4: "FIGHT", M5: "PUZZL
   M10: "MOVE", M11: "MOVE", M12: "PUZZLE", M13: "COOP", M14: "COOP", M15: "COOP", M16: "COOP", M17: "PUZZLE", M18: "STORY", M19: "STORY",
   M20: "STORY", M21: "MOVE", M22: "STORY", M23: "MOVE", M24: "EXPLORE", M25: "STORY", M26: "EXPLORE", M27: "COOP", M28: "PUZZLE", M29: "EXPLORE", M30: "EXPLORE",
   M31: "EXPLORE", M32: "PUZZLE", M33: "EXPLORE", M34: "PUZZLE", M35: "PUZZLE", M36: "MOVE" };
-const MOBS = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "spider", "cave_spider", "witch", "slime", "zombie_villager"]);
+const MOBS = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "spider", "cave_spider", "witch", "slime", "zombie_villager",
+  "bogged", "breeze", "pillager", "magma_cube", "silverfish"]);   // 2026-12-08: the last five added - worlds had only zombies, skeletons, spiders and a witch
+// the monsters every world had (2026-12-08 bremen: "мобы опять одни и те же") - a plan needs others too (07 "Variety")
+const USUAL = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "spider", "cave_spider", "witch"]);   // 30 plans to 2026-12-08 used only these and slime
 const BAD_MOBS = /vindicator|ravager|evoker|warden|wither|piglin|creeper|enderman|phantom|blaze|ghast|hoglin|zoglin|vex|guardian/;
 const ID = /^[a-z][a-z0-9_]{0,23}$/;
 const str = (v, n = 1) => typeof v === "string" && v.trim().length >= n;
@@ -100,7 +103,7 @@ for (const [k, f] of Object.entries(F)) {
     if (total > 6) fail(`fight ${k} wave ${i + 1}: ${total} monsters for one player - at most 6 (counts grow ×1.5 per extra player)`);
     for (const m of w) {
       const t = String(m.type ?? "").replace(/^minecraft:/, "");
-      if (BAD_MOBS.test(t)) fail(`fight ${k}: "${t}" is too hard or frightening for children (07: zombie, husk, drowned, skeleton, stray, spider, cave_spider, witch, slime)`);
+      if (BAD_MOBS.test(t)) fail(`fight ${k}: "${t}" is too hard or frightening for children (07: ${[...MOBS].join(", ")})`);
       else if (!MOBS.has(t)) fail(`fight ${k}: mob "${t}" is not in the list for children (${[...MOBS].join(", ")}) - give a story name with "name" instead`);
     }
   });
@@ -156,6 +159,15 @@ for (const r of RD) {
 }
 
 // ── steps ──
+// variety of monsters: not the same zombies and skeletons in every world (07 "Variety")
+{
+  const all = Object.values(F).flatMap((f) => [...(Array.isArray(f.waves) ? f.waves.flat() : []), ...(f.boss ? [f.boss] : [])])
+    .map((m) => String(m?.type ?? "").replace(/^minecraft:/, "")).filter(Boolean);
+  const kinds = new Set(all), fresh = [...kinds].filter((t) => !USUAL.has(t));
+  if (all.length && fresh.length < 2) fail(`fights use ${[...kinds].join(", ")} - zombies, skeletons, spiders and witches (and their husk, drowned, stray, cave_spider skins) were in every world; bring in at least 2 other kinds that suit the story (${[...MOBS].filter((t) => !USUAL.has(t)).join(", ")}), with story names (07 "Variety")`);
+  else if (all.length && kinds.size < 4) warn(`fights use ${kinds.size} kinds of monsters (${[...kinds].join(", ")}) - 4 or more keep fights fresh (07 "Variety")`);
+}
+
 const ST = Array.isArray(P.steps) ? P.steps : [];
 if (ST.length < 3) fail(`${ST.length} main steps - a one-region world needs 3+`);
 const flags = new Set(), stepIds = new Set();

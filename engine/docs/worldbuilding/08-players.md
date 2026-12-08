@@ -23,6 +23,19 @@ into a cliff.
 Also: NPC texts always say direction and landmark, and the journal (the compass item) shows the
 goal with distance and direction, the party, the map of lands, "back to camp" and "restart".
 
+## The solo variant is still a challenge
+
+"Solo" makes a two-player step doable by one, not trivial. Keep every action of the step: one player presses the
+lever, then crosses; stands on the plate, then shoots within the time window. Never let reaching the end of the
+place complete the step by itself (2026-12-08 bremen bridge: solo counted all three checkpoints when the player
+landed on the third log - the levers did nothing, the crossing took two jumps). Ease it with time and distance
+(a longer window, the target closer), not by skipping actions.
+
+A target the shooter must hit is **seen** from where he stands (the plate of the step, or the step's place):
+not behind a wall, not level with a wall's top behind it (2026-12-08 bremen: the target stood 9 blocks behind two
+walls at their height - invisible from the plate, the player never found it). The selftest checks the line of sight
+from the target's plate (or the step's `at`) to the target.
+
 ## The world tells it without words
 
 Players skip text: children don't read a long line, nobody reads it twice. The sidebar and the marks
