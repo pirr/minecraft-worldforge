@@ -290,7 +290,7 @@ def agent(name, n, text, allowed, minutes):
     d = f"{R}/stages/{name}-{n}"; os.makedirs(d + "/session", exist_ok=True); wr(d + "/prompt.txt", text)
     before = snapshot(); t0 = time.time(); why = "finished"; peak = 0
     env = {**os.environ, "GUARD_ROOT": S, "GUARD_ID": ID, "GUARD_PFX": PFX, "GUARD_LOG": R + "/guard.jsonl", "GUARD_NO_ENGINE": "1",
-           "WORLDKIT_MAX_PROBLEMS": "2000"}  # the agent's own lint shows every line too, as the gates do (2026-12-07 sadko r4)
+           "WORLDKIT_MAX_PROBLEMS": "2000", "WF_KEEP_THINKING": os.environ.get("WF_KEEP_THINKING", "3")}  # the agent's own lint shows every line too, as the gates do (2026-12-07 sadko r4)
     cmd = [wfenv.PI, "--model", wfenv.pi_model(MODEL), "--thinking", wfenv.THINKING_BUILDER, "-p", "--session-dir", d + "/session", "-e", f"{P}/guard.ts", "--no-context-files", text]
     p = subprocess.Popen(cmd, cwd=S, stdin=subprocess.DEVNULL, stdout=open(d + "/report.md", "w"), stderr=open(d + "/stderr.txt", "a"), start_new_session=True, env=env)
     CUR.append(p)

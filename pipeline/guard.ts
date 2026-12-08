@@ -88,7 +88,30 @@ function inside(p: string): boolean {
   return a === ROOT || a.startsWith(ROOT + "/") || (a.startsWith("/tmp/") && !a.startsWith("/tmp/claude-"));
 }
 
+// The model's thinking of earlier turns is sent back to it on every call (reasoning_content), and the Qwen template keeps
+// it all in an agent loop. 2026-12-08 khavro: a story agent and a structures agent each wrote ~270K chars of thinking against
+// ~80K of tool output and ended at the 150K context cap. WF_KEEP_THINKING=N keeps the thinking of the last N model turns only.
+const KEEP_THINKING = process.env.WF_KEEP_THINKING === undefined ? -1 : +process.env.WF_KEEP_THINKING;
+export function dropOldThinking<T extends { role?: string; content?: unknown }>(messages: T[], keep: number): T[] {
+  let seen = 0;
+  for (let k = messages.length - 1; k >= 0; k--) {
+    const m = messages[k];
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    if (seen++ < keep) continue;
+    m.content = (m.content as { type?: string }[]).filter((c) => c?.type !== "thinking");
+  }
+  return messages;
+}
+
 export default function (pi: ExtensionAPI) {
+  if (KEEP_THINKING >= 0)
+    pi.on("context", async (event) => {
+      const chars = (ms: { content?: unknown }[]) => JSON.stringify(ms.map((m) => (Array.isArray(m.content) ? m.content.filter((c) => c?.type === "thinking") : []))).length;
+      const before = chars(event.messages as never[]);
+      const messages = dropOldThinking(event.messages as never[], KEEP_THINKING);
+      if (LOG && before !== chars(messages)) appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), event: "thinking dropped", chars: before - chars(messages) }) + "\n");
+      return { messages };
+    });
   pi.on("tool_call", async (event) => {
     let reason: string | undefined;
     if (MISCONFIG) reason = `the run is misconfigured (TEST_PORT=${process.env.TEST_PORT ?? "unset"}, WORLDKIT_CACHE=${process.env.WORLDKIT_CACHE ?? "unset"}, GUARD_ROOT=${ROOT}) - every tool is blocked; stop and report this`;
