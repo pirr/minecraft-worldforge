@@ -255,6 +255,9 @@ def not_later(l, i):
     m = re.search(r'setFlag\("([\w-]+)"\)', l)
     if m and m.group(1) in later: return False
     if orphan_flag(l): return False  # the story stage's, checked at its gate
+    # step texts are the texts stage's (it runs after the steps, with the whole lint as its gate); a step agent may not edit
+    # story.js (2026-12-08 khavro: step 0 failed on "its text never says 'кнопку'" for a button its own code made usable)
+    if re.search(r"never says|formatted differently", l): return False
     # a fixture group named after a plan step is that step's (2026-12-07 sadko: the riddle step's answer buttons had no handler; the
     # line was skipped until the last step, whose agent could only add an empty stub)
     g = re.search(r'group "(\w+)" has no HANDLERS\.', l)
