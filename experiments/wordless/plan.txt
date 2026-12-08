@@ -1,0 +1,12 @@
+# Story through game mechanics: two sheets built around the vanilla mechanics M31-M36 (vault, sculk path, pots,
+# movement kit, lamps), with the 08-players rules "The world tells it without words". The best build so far
+# (staged, one agent per place, plan review: bremen PASS 2026-12-08); the two sheets alternate.
+WF_BUILDER=staged
+WF_REVIEW=1
+WF_STRUCT_SPLIT=1
+examples/sheets/koschei.txt  koschei Koschei ksh
+examples/sheets/morozko.txt  morozko Morozko mrz
+examples/sheets/koschei.txt  koschei Koschei ksh
+examples/sheets/morozko.txt  morozko Morozko mrz
+examples/sheets/koschei.txt  koschei Koschei ksh
+examples/sheets/morozko.txt  morozko Morozko mrz
