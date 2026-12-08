@@ -79,7 +79,8 @@ chk = {
     "reached_victory": bool(re.search(r"done true|PASS step is done", sec("agent playthrough (one bot)") + sec("state after"))),
     "reset_selftest_ok": bool(st2) and st2[-1][1] == "0",
 }
-ts = sec("testserver"); infra = bool(cov["pack_created"] and not chk["server_built"] and re.search(r"join port \d+ (still closed|did not open)|did not get ready", ts) and "scripts do not load" not in ts)
+ts = sec("testserver"); infra = bool(cov["pack_created"] and not chk["server_built"] and re.search(r"join port \d+ (still closed|did not open)|did not get ready", ts) and "scripts do not load" not in ts
+             and not sec("scripts not loaded").strip())  # score.sh saw "[main.js] ran with error": the pack's fault, not the bench's
 cov_n = sum(1 for k, v in cov.items() if v and k != "pack_created")
 playable = bool(cov["pack_created"] and chk["lint_failures"] == 0 and chk["server_built"] and chk["selftest_ok"])
 verdict = ("TEMPLATE ONLY" if cov["pack_created"] and {"story.js", "structures.js", "mechanics.js"} <= set(untouched) else

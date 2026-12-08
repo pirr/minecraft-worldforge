@@ -103,6 +103,13 @@ for (const f of files) {
 }
 ok("local imports checked");
 
+// a default import from a @minecraft module: the modules have no default export - the whole pack's scripts fail to load
+// (2026-12-08 prompt-lang sadko: `import system from "@minecraft/server"` in mechanics.js passed lint, the test server logged
+// "Could not find export 'default'" and the scoring waited out every check)
+for (const f of files)
+  for (const m of stripComments(src[f]).matchAll(/import\s+([A-Za-z_$][\w$]*)\s*(?:,\s*\{[^}]*\})?\s+from\s+["'](@minecraft\/[\w-]+)["']/g))
+    fail(`${f}: \`import ${m[1]} from "${m[2]}"\` - ${m[2]} has no default export, the scripts will not load at all; write \`import { ${m[1]} } from "${m[2]}"\``);
+
 // 4. Script API names
 const apiDir = join(ROOT, "docs/worldbuilding/reference/api");
 if (!existsSync(apiDir)) warn("no docs/worldbuilding/reference/api - run tools/worldkit/fetch-reference.sh to check API names");

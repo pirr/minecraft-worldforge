@@ -36,11 +36,18 @@ h testserver; if [ -d $B ]; then
   fi
 fi
 h "build log"; docker logs "mc-$ID-test" 2>&1 | grep -a -E 'NOT placed|error|Error|failed' | grep -v -i 'content log' | head -15; echo "(end)"
+# the pack's scripts did not load at all ("Plugin [...] - [main.js] ran with error"): selftest and playthrough can only wait out
+# their timeouts (2026-12-08 prompt-lang sadko: 40 minutes of scoring on a SyntaxError in mechanics.js) - skip them
+NOLOAD=0; docker logs "mc-$ID-test" 2>&1 | grep -a -q -E "Plugin \[.*\] - \[main\.js\] ran with error" && NOLOAD=1
+if [ $NOLOAD = 1 ]; then
+h "scripts not loaded"; echo "the pack's scripts did not load (see the build log above): selftest and playthrough skipped"
+else
 h bot; tools/worldkit/bot.sh start "$TEST_PORT" 2>&1 | tail -1; tools/worldkit/mc.sh effect TestBot resistance 99999 255 true >/dev/null 2>&1
 h selftest; timeout 300 tools/worldkit/dbg.sh selftest 2>&1 | tail -3
 h "agent playthrough (one bot)"; [ -f "$R/playthrough.sh" ] && cp "$R/playthrough.sh" "tools/$ID-playthrough.sh" && python3 "$P/stallrun.py" ${PT_IDLE:-480} 2400 bash "tools/$ID-playthrough.sh" 2>&1 | grep -v -E "^== (walk|press|stand|site|talk|tpto)" | tail -60 || echo "no playthrough script"
 h "state after"; timeout 60 tools/worldkit/dbg.sh step 2>&1 | tail -1
 h reset; timeout 120 tools/worldkit/dbg.sh reset 2>&1 | tail -1; sleep 20; timeout 300 tools/worldkit/dbg.sh selftest 2>&1 | tail -1
+fi
 h cleanup; tools/worldkit/bot.sh stop 2>&1 | tail -1; tools/worldkit/testserver.sh clean "$ID" 2>&1 | tail -1
 } >>"$out" 2>&1
 python3 "$P/coverage.py" "$S/$B" "$out" >"$R/score.json"
