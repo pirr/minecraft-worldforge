@@ -28,6 +28,13 @@ wait_ready() {
   local name=$1 n=$2 t=${TEST_TIMEOUT:-900}
   for _ in $(seq 1 "$t"); do
     [ "$(docker logs "$name" 2>&1 | grep -c -E '\] ready\s*$')" -ge "$n" ] && return 0
+    # the pack's main module failed to load: no "ready" will ever come - say why at once, not after $t seconds
+    # (2026-12-08 sadko: a SyntaxError in mechanics.js at second 1, then 15 minutes of waiting and "no 'ready' after 900s")
+    if docker logs "$name" 2>&1 | grep -a -q -E 'Plugin \[.*\] - \[main\.js\] ran with error'; then
+      echo "the pack's scripts do not load - script errors:"
+      docker logs "$name" 2>&1 | grep -aE '\[Scripting\].*([Ee]rror)' | grep -v Profiler | sed 's/^\[[^]]*\] *//' | sort -u | head -4
+      exit 1
+    fi
     if ! docker ps -q --filter "name=^$name\$" | grep -q .; then
       echo "the container stopped - docker logs $name | tail -40"
       exit 1
