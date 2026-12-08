@@ -345,6 +345,25 @@ def snapshot():
                 p = f"{d}/{f}" if d != "." else f
                 if os.path.isfile(f"{S}/{p}"): out[p] = rd(p)
     return out
+def session_digest(d, why):
+    """What an agent that wrote no report did last: its last words and its last commands."""
+    texts, cmds = [], []
+    for f in sorted(os.listdir(d + "/session")):
+        for l in open(f"{d}/session/{f}", errors="replace"):
+            try: m = json.loads(l).get("message") or {}
+            except ValueError: continue
+            if m.get("role") != "assistant" or not isinstance(m.get("content"), list): continue
+            for c in m["content"]:
+                if c.get("type") == "text" and c.get("text", "").strip(): texts.append(" ".join(c["text"].split())[:200])
+                elif c.get("type") == "toolCall":
+                    a = c.get("arguments") or {}
+                    a = a.get("command") or a.get("path") or a.get("file_path") or json.dumps(a, ensure_ascii=False)
+                    cmds.append(re.sub(r"^cd \S+\s*(&&|;)\s*", "", " ".join(str(a).split()))[:120])
+    if not texts and not cmds: return ""
+    stop = {"time cap": "остановлен по времени", "context cap": "остановлен: кончился контекст"}.get(why, "без отчёта")
+    return (f"[{stop}; отчёт собран из сессии] " + (" | ".join(texts[-3:]) if texts else "") +
+            ("\nпоследние команды: " + " ; ".join(cmds[-6:]) if cmds else ""))
+
 def agent(name, n, text, allowed, minutes):
     d = f"{R}/stages/{name}-{n}"; os.makedirs(d + "/session", exist_ok=True); wr(d + "/prompt.txt", text)
     before = snapshot(); t0 = time.time(); why = "finished"; peak = 0
@@ -371,6 +390,9 @@ def agent(name, n, text, allowed, minutes):
         if f in before: wr(f, before[f])
         else: os.remove(f"{S}/{f}")
     calls = sum(open(f"{d}/session/{f}").read().count('"toolCall"') for f in os.listdir(d + "/session"))
+    # an agent stopped by a cap writes no report, and the next attempt learns nothing of what it tried (2026-12-08 bremen: two
+    # step attempts of 25 minutes each, both reports empty, the third tried the same y values again)
+    if why != "finished" or not rd(f"{d}/report.md").strip(): wr(f"{d}/report.md", rd(f"{d}/report.md") + session_digest(d, why))
     log(stage=name, attempt=n, event="agent end", why=why, minutes=round((time.time() - t0) / 60, 1), peak_ctx=peak, calls=calls, undone=undone)
     return why
 
@@ -666,6 +688,25 @@ HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not
                              # spent 2 x 25 minutes on other y values in its playthrough fragment)
                              r"too high to jump onto"]}}
 HANDOFFS = [0]
+def to_structures(label, name, n, i, back, gate):
+    """Hand FAIL lines whose cause is in the buildings to the structures agent; returns (gate fails, what the handoff broke)."""
+    HANDOFFS[0] += 1
+    why = short(rd(f"{R}/stages/{label}-{n}/report.md").strip(), 1500)
+    text = fixer("structures", prompt("structures"), back + ([f"Агент этапа {name} разобрался в причине:\n{why}"] if why else []), [], HANDOFFS[0] + 1)
+    lint_before = {norm(l) for l in lint()[0]}
+    agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
+    f2 = handoff_broke(lint_before, i); fails = gate()
+    # the handoff must not break the structures stage's own check (2026-12-07 terem v7c: it did, and the step still counted),
+    # nor anything that passed before it (2026-12-07 terem wf#5: fixing two buttons, it put a campfire and moss into two NPCs'
+    # spots; those lines name story.js, the step agent may not edit it and failed 3 times)
+    while f2 and HANDOFFS[0] < 3:
+        HANDOFFS[0] += 1
+        text = fixer("structures", prompt("structures"), ["Твоя прошлая правка построек сломала то, что до неё проходило. "
+                     "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:"] + f2, [], HANDOFFS[0] + 1)
+        agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
+        f2 = handoff_broke(lint_before, i); fails = gate()
+    log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
+    return fails, f2
 def run_stage(name, i=None):
     allowed = {"map": lambda: [rf"{SC}/map\.js"], "structures": lambda: STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"],
                "site": lambda: [rf"{SC}/site_{i}\.js"], "quests": lambda: [rf"{SC}/quests\.js"],
@@ -679,7 +720,7 @@ def run_stage(name, i=None):
         gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings. "
                           "Changed (texts shown as \"T\"; - before, + now):\n" + struct_diff(before_struct, strip_texts(rd(SC + "/story.js")))]
                          if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
-    fails, tried = [], []
+    fails, tried, prev = [], [], None
     BASE.clear()
     # what the skeletons leave is not this stage's fault - but in the final repair those lines are the job
     if name in ("structures", "site", "quests") and not REPAIR: BASE.update(norm(l) for l in lint()[0])
@@ -697,26 +738,27 @@ def run_stage(name, i=None):
         back = [f for f in fails if any(re.search(pt, f) for pt in HANDOFF.get(name, {}).get("structures", []))
                 or (name != "structures" and f.startswith("FAIL plan") and any(re.search(pt, f) for pt in STRUCT_PATS))]
         if back and HANDOFFS[0] < 3:
-            HANDOFFS[0] += 1
-            why = short(rd(f"{R}/stages/{label}-{n}/report.md").strip(), 1500)
-            text = fixer("structures", prompt("structures"), back + ([f"Агент этапа {name} разобрался в причине:\n{why}"] if why else []), [], HANDOFFS[0] + 1)
-            lint_before = {norm(l) for l in lint()[0]}
-            agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
-            f2 = handoff_broke(lint_before, i); fails = gate()
-            # the handoff must not break the structures stage's own check (2026-12-07 terem v7c: it did, and the step still counted),
-            # nor anything that passed before it (2026-12-07 terem wf#5: fixing two buttons, it put a campfire and moss into two NPCs'
-            # spots; those lines name story.js, the step agent may not edit it and failed 3 times)
-            while f2 and HANDOFFS[0] < 3:
-                HANDOFFS[0] += 1
-                text = fixer("structures", prompt("structures"), ["Твоя прошлая правка построек сломала то, что до неё проходило. "
-                             "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:"] + f2, [], HANDOFFS[0] + 1)
-                agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
-                f2 = handoff_broke(lint_before, i); fails = gate()
-            log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
+            fails, f2 = to_structures(label, name, n, i, back, gate)
             if not fails and not f2: return True
             fails = fails + [f for f in f2 if f not in fails]
+            handed = True
+        else: handed = False
+        # the same FAIL lines after two attempts: a third attempt repeats the second (2026-12-08 bremen: three step attempts, 51
+        # minutes, the same six lines - their cause was in structures.js). Lines a later stage cannot fix go to the structures agent
+        # once; if they stay, the stage stops here instead of spending another attempt.
+        if prev is not None and set(fails) == prev:
+            if not handed and name in ("story", "fights", "step") and HANDOFFS[0] < 3:
+                fails, f2 = to_structures(label, name, n, i, [f"Агент этапа {name} ({label}) дважды не смог убрать строки ниже, а постройки "
+                                          "он менять не может. Если причина в твоих блоках (высота, место, проход, что под ними) — исправь блоки; "
+                                          "если причина не в постройках, ничего не меняй и так и напиши в отчёте."] + fails, gate)
+                if not fails and not f2: return True
+                fails = fails + [f for f in f2 if f not in fails]
+            if set(fails) == prev:
+                log(stage=label, attempt=n, event="same fails again: stop", fails=[short(f, 300) for f in fails[:4]])
+                return False
+        prev = set(fails)
         rep = f"{R}/stages/{label}-{n}/report.md"
-        tried.append(f"- попытка {n}: " + short(rd(rep).strip(), 400).replace("\n", " "))
+        tried.append(f"- попытка {n}: " + short(rd(rep).strip(), 700).replace("\n", " "))
     return False
 
 def final():
