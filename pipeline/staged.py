@@ -927,6 +927,10 @@ export const TALK = {{}};
 ''')
     mechanics()
 
+def same_code(t):
+    """story.js with texts stripped, for comparing: whitespace and trailing commas do not count (2026-12-08 bremen split: the texts
+    stage failed on `text: "T",` vs `text: "T"\n,` and `{ text: "T" }` vs `{ text: "T", }`). Strings are "T" by then."""
+    return re.sub(r",(?=[}\]])", "", re.sub(r"\s+", "", t))
 def strip_texts(src):
     """story.js with every string literal that holds Russian text replaced by "T" and comments dropped: the texts stage may change only those.
     A left-to-right scan of the JS (comments, '…', "…", `…`), not a regex: a regex could start at a closing quote and swallow
@@ -998,7 +1002,7 @@ def run_stage(name, i=None):
     if name == "texts":
         gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings. "
                           "Changed (texts shown as \"T\"; - before, + now):\n" + struct_diff(before_struct, strip_texts(rd(SC + "/story.js")))]
-                         if strip_texts(rd(SC + "/story.js")) != before_struct else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
+                         if same_code(strip_texts(rd(SC + "/story.js"))) != same_code(before_struct) else []) + [l for l in lint()[0] if not l.startswith("FAIL plan npc")]
     fails, tried, prev = [], [], None
     BASE.clear()
     # what the skeletons leave is not this stage's fault - but in the final repair those lines are the job
