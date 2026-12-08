@@ -47,6 +47,8 @@ function suggest(name, pool) {
 export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   const sdir = join(pack, "scripts");
   const src = Object.fromEntries(readdirSync(sdir).filter((f) => f.endsWith(".js")).map((f) => [f, readFileSync(join(sdir, f), "utf8")]));
+  // the staged builder's split structures: each place in site_<id>.js, quest blocks in quests.js - content files like structures.js
+  const splitFiles = Object.keys(src).filter((f) => /^site_\w+\.js$/.test(f) || f === "quests.js").sort();
   const ref = loadRef(refDir);
   if (!ref) warn("no vanilla reference (run tools/worldkit/fetch-reference.sh): block, item and mob ids are not checked");
   // the world's own mobs (tools/worldkit/mob.mjs) are entities too
@@ -56,10 +58,10 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       try { ref.entities.add(JSON.parse(readFileSync(join(edir, f), "utf8"))["minecraft:entity"].description.identifier); } catch {}
 
   // content files are data: no game imports (mechanics.js is the exception)
-  for (const f of ["map.js", "structures.js", "story.js"])
+  for (const f of ["map.js", "structures.js", "story.js", ...splitFiles])
     if (/from\s+["']@minecraft\//.test(src[f] ?? "")) fail(`${f} imports @minecraft/... - content files are pure data; game code belongs in mechanics.js`);
   // the template's sample must be gone
-  for (const f of ["map.js", "structures.js", "story.js", "mechanics.js"]) {
+  for (const f of ["map.js", "structures.js", "story.js", "mechanics.js", ...splitFiles]) {
     const lines = (src[f] ?? "").split("\n");
     const hits = lines.map((l, i) => [l, i + 1]).filter(([l]) => /образ(ец|ца|цу|цом|це)/i.test(l));
     if (hits.length) fail(`${f}: the template's sample is still there (lines ${hits.slice(0, 6).map(([, n]) => n).join(", ")}${hits.length > 6 ? ", ..." : ""}): replace it with your own content`);
@@ -1218,7 +1220,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
 
   // every "minecraft:..." in content files is a real block, item or entity
   if (ref)
-    for (const f of ["map.js", "structures.js", "story.js", "mechanics.js"]) {
+    for (const f of ["map.js", "structures.js", "story.js", "mechanics.js", ...splitFiles]) {
       const code = (src[f] ?? "").replace(/spawnParticle\(\s*"minecraft:[^"]+"/g, "");
       for (const m of code.matchAll(/"minecraft:([a-z0-9_.]+)"/g)) {
         const id = `minecraft:${m[1]}`;

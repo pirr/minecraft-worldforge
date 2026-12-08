@@ -3,6 +3,12 @@
 its task needs. The planner's PLAN.json is the contract between them. Stages and their gates (this script, not a model, decides):
   map         map.js                         geocheck + plan land/site lines + no lint errors
   structures  structures.js                  lint + plan: places built, keys/finds/targets at the plan's spots, twist/finale barriers
+     or, with WF_STRUCT_SPLIT=1 (2026-12-08: one structures agent took 47% of all agent time and hit the context cap 14 times in 35):
+  site <id>   scripts/site_<id>.js (one per plan site but the camp): the buildings of that place only
+                                             lint lines that are new or name the site; nothing about quest blocks
+  quests      scripts/quests.js              FIXTURES, MARKERS, BARRIERS (+ WALLS: walls that close a gate) - the old structures gate
+     structures.js is then written by this script from those files; "structures" (handoffs, final repair, review fixes) is an
+     agent that may edit every site_*.js and quests.js
   story       story.js                       lint + plan: NPCs, steps in order, fights, riddle, side quest, bow
   step <id>   scripts/step_<id>.js + tools/play/<nn>_<id>.sh (one per plan step)
                                              lint + plan lines of that step + the playthrough up to this step on a test server
@@ -24,7 +30,9 @@ PORT = wfenv.TEST_PORT
 SC = f"addon/{ID}_bp/scripts"; PT = f"tools/{ID}-playthrough.sh"
 PLAN = json.load(open(R + "/plan.json")); SHEET = open(R + "/sheet.txt").read() if os.path.exists(R + "/sheet.txt") else ""
 ATTEMPTS = int(os.environ.get("STAGE_ATTEMPTS", 3)); MAX_CTX = int(os.environ.get("STAGE_MAX_CTX", 150000))
-MINUTES = {"map": 15, "structures": 30, "story": 30, "step": 25, "fights": 20, "texts": 20, "final": 45}
+MINUTES = {"map": 15, "structures": 30, "site": 12, "quests": 25, "story": 30, "step": 25, "fights": 20, "texts": 20, "final": 45}
+SPLIT = os.environ.get("WF_STRUCT_SPLIT", "0") == "1"
+SITE_IDS = [k for k in PLAN.get("sites", {}) if k != "camp"]
 T0 = time.time(); LIMIT_MIN = int(os.environ.get("TOTAL_MIN", 240))
 ALLOW = [r"under 40 minutes", r"estimated playing time"]
 os.makedirs(R + "/stages", exist_ok=True)
@@ -65,8 +73,38 @@ def api(*secs):  # parts of tools/worldkit/API.md (## <file>.js sections)
 J = lambda o: json.dumps(o, ensure_ascii=False, indent=1)
 STEPS = PLAN["steps"]
 
+# ── split structures: site_<id>.js per place + quests.js, structures.js written from them ──
+def split_world(): return os.path.exists(f"{S}/{SC}/quests.js")
+def site_files(): return sorted(f for f in os.listdir(f"{S}/{SC}") if re.fullmatch(r"site_\w+\.js", f))
+STRUCT_FILES = [rf"{SC}/structures\.js", rf"{SC}/site_\w+\.js", rf"{SC}/quests\.js"]
+def aggregate():
+    """structures.js of a split world: the camp, each site module's build() and PREFABS, quests.js's quest blocks and WALLS."""
+    st = PLAN["world"]["land"]["style"]
+    mods = [(f[5:-3], "S_" + f[5:-3]) for f in site_files() if f[5:-3] in PLAN["sites"]]
+    # only the names a file exports: lint fails on a module member that is not there (e84a9ec)
+    has = lambda f, name: re.search(rf"export\s+(const|let|function)\s+{name}\b|\bas\s+{name}\b|export\s*{{[^}}]*\b{name}\b", rd(f"{SC}/{f}")) is not None
+    q = lambda name: f"Q.{name}" if has("quests.js", name) else None
+    wr(f"{SC}/structures.js", "// CONTENT written by the staged builder - do not edit: each place is built by its own site_<id>.js, the quest\n"
+       "// blocks (FIXTURES, MARKERS, BARRIERS, WALLS) are in quests.js.\n"
+       'import { SITES } from "./geo.js";\nimport { camp } from "./build.js";\nimport * as Q from "./quests.js";\n'
+       + "".join(f'import * as {v} from "./site_{k}.js";\n' for k, v in mods)
+       + f'export const STRUCTURES = [\n  [SITES.camp.x, () => camp("camp", "{st}")],\n'
+       + "".join(f"  [SITES.{k}.x, {v}.build],\n" for k, v in mods)
+       + (f"  ...{q('WALLS')},\n" if q("WALLS") else "") + "];\n"
+       + "export const PREFABS = [" + ", ".join(f"...{v}.PREFABS" for k, v in mods if has(f"site_{k}.js", "PREFABS")) + "];\n"
+       + f"export const FIXTURES = {q('FIXTURES') or '[]'};\nexport const MARKERS = {q('MARKERS') or '[]'};\nexport const BARRIERS = {q('BARRIERS') or '{}'};\n")
+QUESTS_EMPTY = """// CONTENT: quest blocks (the quests stage writes them). WALLS: extra STRUCTURES entries [x, () => crossWall(...)] for gates.
+import { SITES, siteY, ground, site } from "./geo.js";
+import { fixture, marker, barrier, crossGate, crossWall } from "./build.js";
+export const FIXTURES = [];
+export const MARKERS = [];
+export const BARRIERS = {};
+export const WALLS = [];
+"""
+
 # ── checks ──
 def lint(keep_pt=False):
+    if split_world(): aggregate()
     # the playthrough is the bench's (assembled from fragments, partial until the last step): hidden from the stage checks, except
     # where its lines are wanted (keep_pt: walk/stand targets of the step gates)
     hold = os.path.exists(f"{S}/{PT}") and not keep_pt
@@ -96,6 +134,14 @@ STRUCT_PATS = [r"plan site \w+: nothing is built", r"\(M2\): no lever", r"\(M7\)
                r"plan finale: the change", r"plan finale: its barriers", r"plan side \w+: n |plan side \w+: \d+ of"]
 def gate_structures():
     f, _ = lint(); return plan_lines(f, STRUCT_PATS) + [l for l in other_lines(f) if not re.search(r"setFlag|HANDLERS|nothing starts", l)]
+# what a site agent does not own: quest blocks, steps, story, mechanics, other places (their lines are in BASE)
+NOT_SITE = r"plan (step|twist|finale|side|npc|fight|riddle|steps|land)|fixture |marker |barrier |setFlag|HANDLERS|nothing starts|estimated playing time|^FAIL (story|mechanics)\.js|^FAIL sheet"
+def gate_site(sid):
+    if not os.path.exists(f"{S}/{SC}/site_{sid}.js"): return [f"write {SC}/site_{sid}.js (export function build())"]
+    if not re.search(r"export\s+function\s+build\b|export\s+const\s+build\b|\bas\s+build\b", rd(f"{SC}/site_{sid}.js")): return [f"{SC}/site_{sid}.js: no `export function build()`"]
+    f, _ = lint(); x = str(PLAN["sites"][sid]["x"])
+    other = lambda l: (m := re.search(r"structure at x=(-?\d+)", l)) and m.group(1) != x  # another place's build function
+    return [l for l in f if re.match(rf"FAIL plan site {sid}\b", l) or (norm(l) not in BASE and not re.search(NOT_SITE, l) and not l.startswith("FAIL plan site ") and not other(l))]
 def own_structures(f2, i=None):
     """Of the structures gate's lines, those the structures stage must fix: about structures.js or a plan line it owns, and not
     about a step that is not built yet (a later step's module, flag or fixture group is not its fault)."""
@@ -337,6 +383,72 @@ def prompt(stage, i=None):
 
 СЕЙЧАС map.js (образец, замени):
 {rd(SC + "/map.js")}"""
+    if stage == "site":
+        sid = i; st_ = PLAN["sites"][sid]
+        here = lambda o: isinstance(o, dict) and (o.get("site") == sid or (o.get("details") or {}).get("site") == sid)
+        steps = [x for x in STEPS if here(x)]; fights = {k: v for k, v in PLAN.get("fights", {}).items() if here(v)}
+        extra = {k: PLAN[k] for k in ("twist", "finale", "side") if k in PLAN and sid in json.dumps(PLAN[k], ensure_ascii=False)}
+        others = {k: {c: v.get(c) for c in ("x", "z", "r")} for k, v in PLAN["sites"].items() if k != sid}
+        return f"""{RULES}
+
+ЭТАП: постройки одного места — «{sid}». Напиши {SC}/site_{sid}.js:
+  import {{ ... }} from "./build.js";  import {{ SITES, siteY, ground, site }} from "./geo.js";
+  export function build() {{ ... }}   — все блоки этого места (box, at, ring, cottage, ...), от siteY("{sid}"), в круге места (r = {st_.get("r")}) и рядом с ним;
+  export const PREFABS = [prefab(...)] — только если в плане build — имя готового здания;
+  export const ИМЯ = {{...}} — данные для кода шагов, если они нужны (например, координаты ступеней); шаги импортируют их из ./site_{sid}.js.
+Место выглядит так, как написано в "what" и "build" (свои блоки из world.palette, не как другие места). Под то, что нужно шагам этого места, подготовь основу: полный блок под кнопкой/рычагом, столб под мишенью, воду под ступенями, проём под дверь, кольцо арены.
+НЕ ставь здесь кнопки, рычаги, плиты, мишени, находки и двери/ворота с флагами — их ставит следующий этап (quests.js) по точкам плана. Если в этом месте дверь или ворота, которые игроки не должны обойти: построй ring с проёмом или crossWall(x, z0, z1) поперёк всей земли (ворота в проём поставит этап quests: crossGate с теми же x, z0, z1) — и напиши в отчёте, где проём.
+Рельеф места: node tools/worldkit/terrain.mjs addon/{ID}_bp {sid} (один раз). Другие места не трогай (их строят другие агенты): {json.dumps(others, ensure_ascii=False)}
+Проверка стенда: lint без новых FAIL и место построено (plan site {sid}).
+
+ПЛАН МЕСТА:
+{J({"site": {sid: st_}, "world": PLAN.get("world"), "steps here": steps, "fights here": fights, **extra})}
+
+СПРАВКА: 04-terrain.md (structures.js):
+{section("04-terrain.md", "## structures.js", "## Do it land by land")}
+
+ФУНКЦИИ (API.md):
+{api("build.js", "geo.js")}"""
+    if stage == "quests":
+        return f"""{RULES}
+
+ЭТАП: блоки заданий. Здания мест уже построены (файлы site_<id>.js ниже, не менять). Напиши {SC}/quests.js:
+- FIXTURES: ключи M2 (рычаги/плиты в точках details.points), мишени M8 (minecraft:target в details.targets от линии стрельбы, над водой или на столбах — пешком не достать), другие блоки, которые нажимают игроки; у каждого fixture свой id и group (group = обработчик, его напишет агент шага).
+- MARKERS: находки M7 (details.finds, один set на шаг) и находки побочного задания (side.finds, свой set) — в стороне от дороги, где сказано.
+- BARRIERS: дверь, которую открывает загадка (closed, openFlag = флаг шага загадки); поворот (twist.change: блоки с openFlag = twist.flag, openBlock — во что они превращаются); финал (finale.change: openFlag = его flag, openBlock — твёрдые блоки нового здания, ~blocks блоков); арены боёв с arena.closes (barrier, который закрывается за отрядом).
+- WALLS: [[x, () => crossWall(x, z0, z1)]] — стены поперёк земли для ворот, которых нет в постройках мест; ворота в проём — crossGate(x, z0, z1, блок, {{ openFlag }}) в BARRIERS. Дверь или ворота в чистом поле игроки обходят: ставь их в проём кольца места, в проём crossWall, между стенами или на мост.
+Координаты: точки плана {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. Кнопка/рычаг стоит на ПОЛНОМ блоке (не забор, не стена, не плита-низ, не листва, не тропинка). structures.js пишет стенд из site_*.js и quests.js — его не меняй.
+
+ПЛАН:
+{J({k: PLAN[k] for k in PLAN if k not in ("coverage",)})}
+
+СПРАВКА: 06-changing-blocks.md (барьеры):
+{section("06-changing-blocks.md", "# 06")[:6000]}
+
+ФУНКЦИИ (API.md):
+{api("build.js", "geo.js", "gen.js")}
+
+ПОСТРОЙКИ МЕСТ:
+{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files())}
+
+СЕЙЧАС quests.js:
+{rd(SC + "/quests.js")}"""
+    if stage == "structures" and split_world():
+        return f"""{RULES}
+
+ЭТАП: исправление построек. Постройки мест — в {SC}/site_<id>.js (export function build(), PREFABS), блоки заданий — в {SC}/quests.js (FIXTURES, MARKERS, BARRIERS, WALLS). Меняй только эти файлы; structures.js пишет стенд из них. Исправляй то, что сказано ниже, не ломая остального: место по-прежнему выглядит как в плане, точки заданий — на местах плана.
+
+ПЛАН:
+{J({k: PLAN[k] for k in PLAN if k not in ("coverage",)})}
+
+СПРАВКА: 06-changing-blocks.md (барьеры):
+{section("06-changing-blocks.md", "# 06")[:6000]}
+
+ФУНКЦИИ (API.md):
+{api("build.js", "geo.js", "gen.js")}
+
+ФАЙЛЫ:
+{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files() + ["quests.js"])}"""
     if stage == "structures":
         return f"""{RULES}
 
@@ -380,8 +492,8 @@ map.js (готов, не менять):
 
 ФУНКЦИИ: {api("geo.js")[:1500]}
 
-structures.js (готов, не менять; id наборов MARKERS, барьеров и fixtures бери отсюда):
-{rd(SC + "/structures.js")}
+{"quests.js" if split_world() else "structures.js"} (готов, не менять; id наборов MARKERS, барьеров и fixtures бери отсюда):
+{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
 
 СЕЙЧАС story.js (образец, замени):
 {rd(SC + "/story.js")}"""
@@ -420,8 +532,8 @@ structures.js (готов, не менять; id наборов MARKERS, бар�
 play.sh (команды бота):
 {rd("tools/worldkit/play.sh").split("C=${1")[0]}
 
-structures.js (не менять):
-{rd(SC + "/structures.js")}
+{"quests.js (не менять; постройки мест — site_<id>.js, их данные можно импортировать)" if split_world() else "structures.js (не менять)"}:
+{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
 
 story.js (не менять):
 {rd(SC + "/story.js")}
@@ -439,7 +551,7 @@ story.js (не менять):
 {section("07-fights.md", "# 07", "## Testing a fight")}
 
 structures.js (барьеры арен):
-{chr(10).join(l for l in rd(SC + "/structures.js").split(chr(10)) if "barrier" in l)}
+{chr(10).join(l for l in rd(SC + ("/quests.js" if split_world() else "/structures.js")).split(chr(10)) if "barrier" in l.lower())}
 
 СЕЙЧАС story.js:
 {rd(SC + "/story.js")}"""
@@ -474,7 +586,12 @@ def fixer(stage, base, fails, tried, n):
 def skeleton():
     """After the map: structures.js with the camp only, a minimal story.js, mechanics.js wiring with no steps (so lint means something)."""
     st = PLAN["world"]["land"]["style"]; n0 = next(iter(PLAN["npcs"])); n = PLAN["npcs"][n0]
-    wr(f"{SC}/structures.js", f'''// CONTENT: buildings and quest blocks. Only the camp so far; the structures stage writes the rest.
+    if SPLIT:
+        for f in site_files(): os.remove(f"{S}/{SC}/{f}")
+        wr(f"{SC}/quests.js", QUESTS_EMPTY); aggregate()
+    else:
+      if os.path.exists(f"{S}/{SC}/quests.js"): os.remove(f"{S}/{SC}/quests.js")
+      wr(f"{SC}/structures.js", f'''// CONTENT: buildings and quest blocks. Only the camp so far; the structures stage writes the rest.
 import {{ SITES, siteY }} from "./geo.js";
 import {{ P, box, at, disk, ring, ringGap, clearAbove, post, camp, cottage, well, log_, fixture, marker, barrier }} from "./build.js";
 export const STRUCTURES = [[SITES.camp.x, () => camp("camp", "{st}")]];
@@ -534,11 +651,13 @@ HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not
                              r"a fall from the stepping stones costs nothing"]}}
 HANDOFFS = [0]
 def run_stage(name, i=None):
-    allowed = {"map": [rf"{SC}/map\.js"], "structures": [rf"{SC}/structures\.js"], "story": [rf"{SC}/story\.js"], "fights": [rf"{SC}/story\.js"], "texts": [rf"{SC}/story\.js"],
-               "step": [rf"{SC}/step_{STEPS[i]['id']}\.js" if i is not None else "x", rf"tools/play/{i:02d}_{STEPS[i]['id']}\.sh" if i is not None else "x"]}[name]
-    label = name if i is None else f"step{i:02d}-{STEPS[i]['id']}"
-    gate = {"map": gate_map, "structures": gate_structures, "story": gate_story, "step": lambda: step_gate(i), "fights": lambda: (gate_story() or server_play(len(STEPS) - 1)),
-            "texts": None}[name]
+    allowed = {"map": lambda: [rf"{SC}/map\.js"], "structures": lambda: STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"],
+               "site": lambda: [rf"{SC}/site_{i}\.js"], "quests": lambda: [rf"{SC}/quests\.js"],
+               "story": lambda: [rf"{SC}/story\.js"], "fights": lambda: [rf"{SC}/story\.js"], "texts": lambda: [rf"{SC}/story\.js"],
+               "step": lambda: [rf"{SC}/step_{STEPS[i]['id']}\.js", rf"tools/play/{i:02d}_{STEPS[i]['id']}\.sh"]}[name]()
+    label = name if i is None else (f"site-{i}" if name == "site" else f"step{i:02d}-{STEPS[i]['id']}")
+    gate = {"map": gate_map, "structures": gate_structures, "site": lambda: gate_site(i), "quests": gate_structures, "story": gate_story, "step": lambda: step_gate(i),
+            "fights": lambda: (gate_story() or server_play(len(STEPS) - 1)), "texts": None}[name]
     before_struct = strip_texts(rd(SC + "/story.js")) if name == "texts" else None
     if name == "texts":
         gate = lambda: (["story.js: something other than texts changed (ids, flags, steps, numbers) - change only the Russian strings. "
@@ -547,7 +666,7 @@ def run_stage(name, i=None):
     fails, tried = [], []
     BASE.clear()
     # what the skeletons leave is not this stage's fault - but in the final repair those lines are the job
-    if name == "structures" and not REPAIR: BASE.update(norm(l) for l in lint()[0])
+    if name in ("structures", "site", "quests") and not REPAIR: BASE.update(norm(l) for l in lint()[0])
     for n in range(1, ATTEMPTS + 1):
         if (time.time() - T0) / 60 > LIMIT_MIN: log(event="TOTAL TIME CAP", stage=label); return False
         base = prompt(name, i) + notes(label, name)
@@ -566,16 +685,16 @@ def run_stage(name, i=None):
             why = short(rd(f"{R}/stages/{label}-{n}/report.md").strip(), 1500)
             text = fixer("structures", prompt("structures"), back + ([f"Агент этапа {name} разобрался в причине:\n{why}"] if why else []), [], HANDOFFS[0] + 1)
             lint_before = {norm(l) for l in lint()[0]}
-            agent(f"{label}-to-structures", HANDOFFS[0], text, [rf"{SC}/structures\.js"], MINUTES["structures"])
+            agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
             f2 = handoff_broke(lint_before, i); fails = gate()
             # the handoff must not break the structures stage's own check (2026-12-07 terem v7c: it did, and the step still counted),
             # nor anything that passed before it (2026-12-07 terem wf#5: fixing two buttons, it put a campfire and moss into two NPCs'
             # spots; those lines name story.js, the step agent may not edit it and failed 3 times)
             while f2 and HANDOFFS[0] < 3:
                 HANDOFFS[0] += 1
-                text = fixer("structures", prompt("structures"), ["Твоя прошлая правка structures.js сломала то, что до неё проходило. "
+                text = fixer("structures", prompt("structures"), ["Твоя прошлая правка построек сломала то, что до неё проходило. "
                              "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:"] + f2, [], HANDOFFS[0] + 1)
-                agent(f"{label}-to-structures", HANDOFFS[0], text, [rf"{SC}/structures\.js"], MINUTES["structures"])
+                agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
                 f2 = handoff_broke(lint_before, i); fails = gate()
             log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
             if not fails and not f2: return True
@@ -597,15 +716,17 @@ def main():
     if not os.path.isdir(f"{S}/addon/{ID}_bp"):
         rc, o = sh(f"tools/worldkit/new-world.sh {ID} '{NAME}' {PFX} 2>&1", 300); log(event="new-world", rc=rc, out=o[-300:])
     os.makedirs(f"{S}/tools/play", exist_ok=True)
-    stages = ["map", "structures", "story"] + [("step", k) for k in range(len(STEPS))] + ["fights", "texts"]
+    # split: one agent per place, then the quest blocks; review fixes / ONLY name "structures" (the agent over all those files)
+    build = [("site", sid) for sid in SITE_IDS] + ["quests"] if SPLIT and not ONLY else ["structures"]
+    stages = ["map"] + build + ["story"] + [("step", k) for k in range(len(STEPS))] + ["fights", "texts"]
     for st in stages:
         name, i = (st if isinstance(st, tuple) else (st, None))
-        label = name if i is None else f"step{i:02d}-{STEPS[i]['id']}"
+        label = name if i is None else (f"site-{i}" if name == "site" else f"step{i:02d}-{STEPS[i]['id']}")
         if ONLY and name not in ONLY and label not in ONLY: continue
         SNAP.clear(); SNAP.update({f: rd(f) for f in (f"{SC}/story.js",)})
         ok = run_stage(name, i)
         for f in os.listdir(f"{S}/{SC}"):
-            if f in ("map.js", "structures.js", "story.js", "mechanics.js") or f.startswith("step_"): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/{label}-final-{f}")
+            if f in ("map.js", "structures.js", "story.js", "mechanics.js", "quests.js") or f.startswith(("step_", "site_")): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/{label}-final-{f}")
         if not ok:
             if name in ("fights", "texts"):
                 for f, t in SNAP.items(): wr(f, t)
@@ -646,10 +767,10 @@ def final_repair():
     for name in ("structures", "story", "fights", "texts"):
         if not route[name]: continue
         REPAIR.clear(); REPAIR[name] = route[name]
-        SNAP.clear(); SNAP.update({f: rd(f) for f in (f"{SC}/story.js", f"{SC}/structures.js")})
+        SNAP.clear(); SNAP.update({f: rd(f) for f in [f"{SC}/story.js", f"{SC}/structures.js"] + [f"{SC}/{x}" for x in site_files() + (["quests.js"] if split_world() else [])]})
         ok = run_stage(name, None)
         for f in os.listdir(f"{S}/{SC}"):
-            if f in ("structures.js", "story.js"): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/repair-{name}-final-{f}")
+            if f in ("structures.js", "story.js", "quests.js") or f.startswith("site_"): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/repair-{name}-final-{f}")
         if not ok:
             for f, t in SNAP.items(): wr(f, t)
             log(event="repair stage failed, its changes undone", stage=name); REPAIR.clear(); return False

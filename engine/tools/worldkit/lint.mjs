@@ -174,7 +174,7 @@ if (fromTemplate) {
   if (changed.length)
     fail(`engine files differ from tools/worldkit/template: ${changed.join(", ")}. Never edit the engine - put your code in mechanics.js and your data in map.js, structures.js, story.js. To restore the engine (or bring it up to date): tools/worldkit/upgrade.sh ${vars.id}`);
   else ok(`engine untouched (${ENGINE_FILES.length} files equal the template)`);
-  for (const f of files) if (!ENGINE_FILES.includes(f) && !CONTENT_FILES.includes(f)) warn(`extra script ${f}: fine if imported from mechanics.js, but restart the server after adding a file (reload cannot see new files)`);
+  for (const f of files) if (!ENGINE_FILES.includes(f) && !CONTENT_FILES.includes(f) && !/^(site_\w+|step_\w+|quests)\.js$/.test(f)) warn(`extra script ${f}: fine if imported from mechanics.js, but restart the server after adding a file (reload cannot see new files)`);
   // v5: keep the content-check context (dry run of structures.js) for the extra checks in v5check.mjs
   let v5ctx;
   await checkContent(pack, join(ROOT, "docs/worldbuilding/reference"), { fail, warn, ok, inspect: (c) => (v5ctx = c) });

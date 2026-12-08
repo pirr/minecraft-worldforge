@@ -1,0 +1,8 @@
+# the staged builder with the structures stage split: one agent per place (site_<id>.js), then the quest blocks (quests.js)
+# against staged-review-sheets (the same three sheets, one structures agent); code from 2026-12-08 (crossWall, thinking trim)
+WF_BUILDER=staged
+WF_REVIEW=1
+WF_STRUCT_SPLIT=1
+examples/sheets/bremen.txt        bremen Bremen brm
+examples/sheets/sadko.txt         sadko  Sadko  sdk
+examples/sheets/khavroshechka.txt khavro Khavro khv
