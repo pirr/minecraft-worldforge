@@ -207,7 +207,7 @@ STORY_PATS = [r"plan npc", r"no story step|no talk step|no fight step|says mecha
 def gate_story():
     # a manual fight is started by the code of its step (steps stage, mechanics.js wiring): not the story stage's job
     # (2026-12-06 terem r1: 3 story attempts failed on "nothing starts it (startFight...)" and the run stopped)
-    f, _ = lint(); return [l for l in plan_lines(f, STORY_PATS) if not re.search(r"nothing starts it|startFight", l)] + [l + (" [builder: this flag is no plan step's - no later stage writes code for it. Use the plan's own flags, or a step type the engine finishes by itself (a side quest's collect/talk/fight type), not type \"flag\" with a made-up flag]" if orphan_flag(l) else "")
+    f, _ = lint(); return [l for l in plan_lines(f, STORY_PATS) if not re.search(r"nothing starts it|startFight", l)] + [l + (" [builder: this flag is no plan step's - no later stage writes code for it. Use the plan's own flags, or a side quest type the engine finishes by itself (collect with markers from structures.js, kill, or fight), not type \"flag\" with a made-up flag]" if orphan_flag(l) else "")
                                                                      for l in other_lines(f) if orphan_flag(l) or not re.search(r"nothing calls setFlag|has no HANDLERS|nothing starts", l)]
 
 # ── story step keys: which story step each plan step became ──

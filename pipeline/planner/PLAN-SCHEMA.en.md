@@ -62,7 +62,7 @@ Water (a pond, a stream, a lake) is a separate object `water`.
   ],
   "twist": { "afterStep": "<step id>", "what": "<what happens>", "flag": "<the twist's flag>", "site": "<site id>",
              "change": "<what changes in the world: which blocks disappear/appear>", "why": "<which step exists because of it>" },
-  "side": [ { "id": "<id>", "type": "<collect|kill|talk>", "n": 3, "item": "<what is collected, ru>", "site": "<site id>",
+  "side": [ { "id": "<id>", "type": "<collect|kill|fight>", "n": 3, "item": "<what is collected, ru>", "site": "<site id>",
               "finds": [ { "site": "<id>", "dx": 0, "dz": 0, "where": "<what it is hidden behind>" } ],
               "guard": "<the id of the fight or riddle that guards it, or null>", "reward": "<the reward, ru>" } ],
   "finale": { "step": "<the finale's step id>", "what": "<the finale>", "change": { "flag": "<flag>", "site": "<id>", "blocks": 60,

@@ -262,7 +262,12 @@ else {
 const SD = Array.isArray(P.side) ? P.side : P.side ? [P.side] : [];
 if (!SD.length) fail("no side quest");
 for (const q of SD) {
-  if (!["collect", "kill", "talk"].includes(q.type)) fail(`side ${q.id}: type collect, kill or talk`);
+  // the engine's side quests are collect, kill, fight (and flag, which needs step code no stage writes for a side quest):
+  // "talk" was allowed here but the engine has none - 2026-12-08 wordless koschei: the story stage made it a "flag" side quest
+  // with a made-up flag and its gate failed "nothing calls setFlag"
+  if (q.type === "talk") fail(`side ${q.id}: type "talk" does not exist in the engine - make it "collect" (its finds are what the players bring or find; n = the number of finds) or "fight"`);
+  else if (!["collect", "kill", "fight"].includes(q.type)) fail(`side ${q.id}: type collect, kill or fight`);
+  if (q.type === "fight" && !F[q.fight]) fail(`side ${q.id}: type fight needs "fight": the id of a fight in fights (trigger "side")`);
   if (q.type === "collect") {
     const fs = q.finds ?? [];
     if ((q.n ?? 0) < 1 || fs.length < q.n) fail(`side ${q.id}: n ${q.n} but ${fs.length} finds`);
