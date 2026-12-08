@@ -1207,11 +1207,13 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
 
   // ── more design checks ─────────────────────────────────────────────────────
   // every flag step names its mechanic; the same mechanic in neighbouring chapters needs a twist
-  const MECH_OK = /^(M([1-9]|[12]\d|30)|custom: .{4,})$/;
+  // M1-M36 (03; 2026-12-08: M31-M36 were added to the catalog and planlint but not here - every wordless step failed "needs mechanic")
+  const MECH_OK = /^(M([1-9]|[12]\d|3[0-6])|custom: .{4,})$/;
+  const planMech = (st) => (PLANJ?.steps ?? []).find((p) => p.flag && p.flag === st.flag)?.mechanic;
   const mechOf = (st) => (st.type === "fight" ? "M4" : st.type === "talk" && st.choices ? (st.choices.some((c) => c.wrong) ? "M6" : "M18") : st.mechanic);
   CHAPTERS.forEach((ch, ci) =>
     ch.steps.forEach((st, si) => {
-      if (st.type === "flag" && !MECH_OK.test(st.mechanic ?? "")) E(`story.js step ${ci}.${si} (${st.short}): needs mechanic: "M<n>" from the catalog (lookup.mjs recipe list) or "custom: <what players do>"`);
+      if (st.type === "flag" && !MECH_OK.test(st.mechanic ?? "")) E(`story.js step ${ci}.${si} (${st.short}): ${st.mechanic ? `mechanic "${st.mechanic}" is not in the catalog M1-M36 - ` : "needs "}mechanic: "M<n>" from the catalog (lookup.mjs recipe list) or "custom: <what players do>"${planMech(st) ? ` - the plan's step with flag "${st.flag}" is ${planMech(st)}: write mechanic: "${planMech(st)}"` : ""}`);
     })
   );
   const used = CHAPTERS.map((ch) => new Set(ch.steps.map(mechOf).filter((m) => m && m !== "M4")));

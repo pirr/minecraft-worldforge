@@ -73,7 +73,7 @@ export function checkPlan(pack, root, ctx, { fail, warn, ok }, helpers) {
     if (ps.mechanic === "M4" || (ps.mechanic === "M3" && ps.details?.fight && !steps.some((x) => x.flag === ps.flag))) s = steps.find((x) => x.type === "fight" && x.fight === (ps.details?.fight ?? ps.flag));
     else if (ps.mechanic === "M6" || ps.mechanic === "M18") s = steps.find((x) => x.type === "talk" && (x.choices ?? []).some((c) => c.flag === ps.flag)) ?? steps.find((x) => x.flag === ps.flag);
     else s = steps.find((x) => x.flag === ps.flag);
-    if (!s) F(`step ${ps.id}`, ps.mechanic === "M4" ? `no fight step with fight "${ps.details?.fight}"` : ps.mechanic === "M6" ? `no talk step whose right choice sets flag "${ps.flag}"` : `no story step with flag "${ps.flag}" (${ps.mechanic}: ${ps.short})`);
+    if (!s) F(`step ${ps.id}`, ps.mechanic === "M4" ? `no fight step with fight "${ps.details?.fight}" - add { type: "fight", fight: "${ps.details?.fight}", short: "...", text: "..." } to CHAPTERS in story.js, and FIGHTS.${ps.details?.fight} (the plan's fights.${ps.details?.fight})` : ps.mechanic === "M6" ? `no talk step whose right choice sets flag "${ps.flag}"` : `no story step with flag "${ps.flag}" (${ps.mechanic}: ${ps.short})`);
     else found.push([ps.id, s.idx]);
     if (s) {
     if (s.type === "flag" && s.mechanic && String(s.mechanic).toUpperCase() !== ps.mechanic && !String(s.mechanic).startsWith(ps.mechanic + " ")) F(`step ${ps.id}`, `story step ${s.key} says mechanic "${s.mechanic}", the plan "${ps.mechanic}"`);
