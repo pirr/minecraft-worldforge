@@ -112,6 +112,8 @@ WF_STUDIO_PORT=%s
       chmod 600 "$dst/.env"
       grep -q '^WF_RUNS=' "$ROOT/.env" || echo "WF_RUNS=$WF_RUNS" >>"$dst/.env"
       grep -q '^WF_SHEETS=' "$ROOT/.env" || echo "WF_SHEETS=$WF_SHEETS" >>"$dst/.env"
+      # this copy's studio shows the copy's experiments (pipeline/queue.sh)
+      grep -q '^WF_STUDIO_JOBS=' "$ROOT/.env" || echo "WF_STUDIO_JOBS=$WF_HOME/jobs" >>"$dst/.env"
     fi
     # the installed tools are shared (read-only for builds): node, the agent, the studio's python
     mkdir -p "$dst/.wf"; for d in bin node pi-pkg venv; do [ -e "$WF_HOME/$d" ] && ln -s "$WF_HOME/$d" "$dst/.wf/$d"; done

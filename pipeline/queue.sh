@@ -53,6 +53,20 @@ for j in "${JOBS[@]}"; do IFS=$'\t' read -r n env sheet id name pfx <<<"$j"; ech
 [ -n "$(git -C "$WF_ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ] &&
   echo "note: the code has uncommitted changes - the runs record it as '-dirty' (commit first for a clean comparison)"
 
+# a copy made by ./wf worktree runs its experiments with its own .wf: WF_STUDIO_JOBS (its .env, set by ./wf worktree) is the
+# jobs folder of the main copy, whose studio then shows this experiment as its "queue" job (2026-12-08: prompt-lang ran in
+# worldforge-exp and the studio showed nothing). Not when the studio's own queue job is running.
+SJ=${WF_STUDIO_JOBS:-}
+if [ -n "$SJ" ] && [ "$(realpath -m "$SJ")" != "$(realpath -m "$WF_HOME/jobs")" ] && mkdir -p "$SJ" 2>/dev/null; then
+  if p=$(cat "$SJ/queue.pid" 2>/dev/null) && [ "$p" != $$ ] && kill -0 "$p" 2>/dev/null; then
+    echo "note: the studio of $SJ shows another queue (pid $p) - this one is not shown there"
+  else
+    rm -f "$SJ/queue.rc" "$SJ/queue.fg"; echo $$ >"$SJ/queue.pid"; date +%s >"$SJ/queue.started"
+    echo "$P/queue.sh $EXP" >"$SJ/queue.cmd"; echo "$WF_LOGS/queue-$EXP.log" >"$SJ/queue.log"
+    trap 'rc=$?; [ "$(cat "$SJ/queue.pid" 2>/dev/null)" = $$ ] && echo $rc >"$SJ/queue.rc"' EXIT
+  fi
+fi
+
 LOG=$WF_LOGS/queue-$EXP.log; ok=0; fail=0
 for j in "${JOBS[@]}"; do
   IFS=$'\t' read -r n env sheet id name pfx <<<"$j"
