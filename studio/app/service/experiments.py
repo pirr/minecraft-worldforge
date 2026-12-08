@@ -65,6 +65,9 @@ class ExperimentsService:
     def _plan(self, script: str, name: str, since: Optional[float]) -> list[ExperimentBuild]:
         """The builds of `queue.sh <name> --dry` (asked once per queue start)."""
         key = (script, name, since)
+        now = self.ctx.infra.host.now()
+        if key in self._plans and now - self._plans[key][0] > 60:      # a plan edited while its queue runs shows within a minute
+            del self._plans[key]
         if key not in self._plans:
             r = self.ctx.infra.shell.run([script, name, "--dry"], timeout=30) if script else None  # by name: the copy's experiments/
             out = []
@@ -75,8 +78,8 @@ class ExperimentsService:
                                                " ".join(w for w in m.group(4).split() if not w.startswith("WF_REPEAT="))))
             if len(self._plans) > 20:
                 self._plans.clear()
-            self._plans[key] = out
-        return self._plans[key]
+            self._plans[key] = (now, out)
+        return self._plans[key][1]
 
     def _runs(self, name: str, since: Optional[float]) -> list[tuple[str, str]]:
         """(run folder, verdict or "") of this experiment's builds since the queue started, oldest first."""
