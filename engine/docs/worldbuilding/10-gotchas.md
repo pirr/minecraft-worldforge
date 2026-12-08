@@ -59,7 +59,7 @@ Every row here happened in this repository.
 | A mechanic's counter flickers or never shows | it wrote the action bar, which the HUD rewrites every second | `setFlagProgress(flag, "2/4")` (03) |
 | lint: `engine files differ from tools/worldkit/template` | an engine file was edited, or the template got newer | `tools/worldkit/upgrade.sh <id>` rewrites the engine from the template (content stays); put your code in mechanics.js |
 | lint: `needs twist` / `estimated playing time ... under 40 minutes` | the design is thin | a twist per chapter; more steps with mechanics, side quests, waves (02 §2, §6) |
-| lint: `players can walk around it` | a gate or door stands in an open field | put it in a ring gap, between walls, in a gorge or on a bridge (06) |
+| lint: `players can walk around it` | a gate or door stands in an open field | put it in a ring gap, in the gap of `crossWall` (with `crossGate`: a wall across the whole land), between walls, in a gorge or on a bridge (06) |
 | lint: `needs mechanic` | a flag step without `mechanic: "M<n>"` or `"custom: ..."` | name the mechanic (05) |
 | A timed step works in the test but not for one real player | the test teleported between the places | `play.sh walk`; a window ≥ 1.5 × walking time or a solo branch (03) |
 | `lookup.mjs api` does not show a method like `getState` | (fixed) generic methods were skipped | `lookup.mjs api BlockPermutation.withState` |

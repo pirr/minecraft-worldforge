@@ -4,7 +4,7 @@
 //
 // Blocks are written as ids ("oak_planks" or "minecraft:oak_planks") or P(id, states) for block
 // states: P("oak_stairs", { weirdo_direction: 2 }). Look states up: lookup.mjs block oak_stairs
-import { SITES, siteY, ground } from "./geo.js";
+import { SITES, siteY, ground, column, G, Z_HALF } from "./geo.js";
 
 let W = { fill() {}, set() {} };
 /** (gen.js / lint) where blocks go: { fill(a, b, block), set(p, block) } */
@@ -45,6 +45,28 @@ export function ring(cx, y, cz, r, h, b, gap) {
 }
 /** Where the gap of ring(cx, _, cz, r, _, _, gap) is: [x, z] of its middle block. */
 export const ringGap = (cx, cz, r, gap) => ({ n: [cx, cz - r], s: [cx, cz + r], e: [cx + r, cz], w: [cx - r, cz] })[gap];
+/**
+ * A wall across the whole land at x, from the outer mountains in the north to those in the south, h blocks
+ * above the ground or the water (it fills rivers down to their bed: nobody swims under it), with a gap at
+ * z0..z1 (z0 <= z1). Call it in a STRUCTURES function; crossGate() with the same x, z0, z1 closes the gap:
+ *   function buildWall() { crossWall(94, -1, 1, "cobblestone"); }
+ *   export const STRUCTURES = [..., [94, buildWall]];
+ *   export const BARRIERS = { gate: crossGate(94, -1, 1, "oak_fence_gate", { openFlag: "gate_open" }) };
+ * Players cannot walk around that gate: there is no other way from the west side of x to the east side.
+ */
+export function crossWall(x, z0, z1, wall = "cobblestone", h = 3) {
+  for (let z = -Z_HALF - 3; z <= Z_HALF + 3; z++) {
+    if (z >= z0 && z <= z1) continue;
+    const c = column(x, z);
+    const top = c.fluid ? Math.max(c.h, c.fluidTop) : c.h;
+    box(x, G + c.h + 1, z, x, G + top + h, z, wall);
+  }
+}
+/** The gate in the gap of crossWall(x, z0, z1): a BARRIERS entry 2 blocks high on the lowest ground of the gap. */
+export function crossGate(x, z0, z1, gate = "oak_fence_gate", opts = {}) {
+  const y = Math.min(...Array.from({ length: z1 - z0 + 1 }, (_, k) => ground(x, z0 + k)));
+  return barrier(x, y, z0, x, y + 1, z1, gate, opts);
+}
 
 // ── Small things ────────────────────────────────────────────────────────────
 export const lantern = (hanging = false) => P("lantern", { hanging });

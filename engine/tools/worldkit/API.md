@@ -25,6 +25,8 @@ use a `flag` step + MARKERS + a TICK that counts `state().got` (recipe: `node to
 - `clearAbove(cx, y, cz, r, h)` - Air in a square of half-size r from y up h blocks (clears trees and hills before building).
 - `ring(cx, y, cz, r, h, b, gap)` - A round wall of radius r, h blocks high, from y up. gap: "n" | "s" | "e" | "w" leaves a 3-wide opening on that side (n = -z, s = +z, e = +x, w = -x); a barrier can close it (BARRIERS).
 - `ringGap(cx, cz, r, gap)` - Where the gap of ring(cx, _, cz, r, _, _, gap) is: [x, z] of its middle block.
+- `crossWall(x, z0, z1, wall = "cobblestone", h = 3)` - A wall across the whole land at x, from the outer mountains in the north to those in the south, h blocks above the ground or the water (it fills rivers down to their bed), with a gap at z0..z1. Call it in a STRUCTURES function; crossGate() with the same x, z0, z1 closes the gap.
+- `crossGate(x, z0, z1, gate = "oak_fence_gate", opts = {})` - The gate in the gap of crossWall(x, z0, z1): a BARRIERS entry 2 blocks high on the lowest ground of the gap. Players cannot walk around it.
 - `lantern(hanging = false)`
 - `campfire(lit = true, soul = false)`
 - `post(x, y, z, fence = "oak_fence", h = 2)` - A fence post h blocks high with a lantern on top.

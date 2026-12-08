@@ -806,7 +806,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     }
     if (around) {
       const far = [...seen].map((k) => k.split(",").map(Number)).filter(([x, z]) => z < z0 - 3 || z > z1 + 3 || x < x0 - 3 || x > x1 + 3);
-      E(`structures.js barrier ${id}: players can walk around it (from ${A.join(" ")} to ${B.join(" ")}${far.length ? `, e.g. past ${far[0].join(" ")}` : ""}) - a door or gate must close a passage: put it in the gap of a ring wall (ring + ringGap), between walls, in a gorge, or on a bridge (04)`);
+      E(`structures.js barrier ${id}: players can walk around it (from ${A.join(" ")} to ${B.join(" ")}${far.length ? `, e.g. past ${far[0].join(" ")}` : ""}) - a door or gate must close a passage: put it in the gap of a ring wall (ring + ringGap) or of a wall across the whole land (crossWall + crossGate), between walls, in a gorge, or on a bridge (04, 06)`);
     }
   }
 

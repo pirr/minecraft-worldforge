@@ -41,6 +41,8 @@ What decides the state of a barrier, in this order:
 
 Rules:
 0. **A door or gate closes a passage.** Put it in the gap of a ring wall (`ring` + `ringGap`),
+   in the gap of a wall across the whole land (`crossWall` in a STRUCTURES function + `crossGate`
+   in BARRIERS, same x, z0, z1: the wall runs from mountain to mountain and through rivers),
    between two walls, in a gorge or on a bridge — never in an open field, where players walk
    around it. lint walks around every barrier with `openFlag` (or a step's `barrier`) on the map
    and the structures, and fails when it can.

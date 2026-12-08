@@ -94,7 +94,9 @@ export const BARRIERS = { towerDoor: barrier(420, siteY("tower"), -40, 420, site
 
 **Helpers** (`build.js`): `box(x0,y0,z0, x1,y1,z1, block)`, `at(x,y,z, block)`,
 `disk(cx,y,cz, r, block)`, `ring(cx,y,cz, r, h, block, gap)` (round wall, gap `"n"|"s"|"e"|"w"`),
-`ringGap(cx,cz,r,gap)` → `[x, z]` of that gap, `clearAbove(cx,y,cz, r, h)`, `post(x,y,z, fence)`
+`ringGap(cx,cz,r,gap)` → `[x, z]` of that gap, `crossWall(x, z0, z1, block, h)` (a wall across the whole
+land at x with a gap at z0..z1; call it in a STRUCTURES function) and `crossGate(x, z0, z1, gate, opts)`
+(the BARRIERS entry that closes that gap: players cannot walk around it), `clearAbove(cx,y,cz, r, h)`, `post(x,y,z, fence)`
 (fence post with a lantern), `log_(id, axis)`, `P(id, states)` (a block with states),
 `camp(siteId, look)` (fire, tents, benches; look: `meadow forest swamp snow desert ash`),
 `cottage(cx,y,cz, door, roof, wall)` (7x7 house, door `"n"|"s"|"e"|"w"`), `well(x,y,z)`.

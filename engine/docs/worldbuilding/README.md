@@ -166,7 +166,8 @@ half: 3, level: 1, depth: 3 }]` (banks slope by themselves; a road over a river 
 **structures.js** (pure data + helpers from `./build.js`; positions from `./geo.js`: `SITES`,
 `siteY(id)` = ground at a site, `ground(x, z)`):
 `STRUCTURES = [[x, fn]]` — fn may place blocks only within 24 of its x (lint checks).
-Helpers: `box, at, disk, ring(cx,y,cz,r,h,block,gap), ringGap, clearAbove, post, log_, P(id,
+Helpers: `box, at, disk, ring(cx,y,cz,r,h,block,gap), ringGap, crossWall(x,z0,z1,block) +
+crossGate(x,z0,z1,gate,opts) (a gate players cannot walk around), clearAbove, post, log_, P(id,
 states), camp(siteId, look), cottage(cx,y,cz,door,roof,wall), well, fixture(id, group, x, z, block,
 states, dy), marker(id, set, x, z, block, dy), barrier(x0,y0,z0, x1,y1,z1, block, { closed,
 openFlag, openBlock, onlyAir })`. Block ids: `minecraft:` + name; look them up
