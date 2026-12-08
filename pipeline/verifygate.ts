@@ -59,8 +59,10 @@ const read = (p: string, cap: number) => { try { const s = readFileSync(join(roo
 function sheetPin(): string | null {
   const f = process.env.SHEET_FILE; if (!f || !existsSync(f)) return null;
   const p = readFileSync(f, "utf8");
-  const sheet = p.slice(Math.max(0, p.indexOf("СЦЕНАРНЫЙ ЛИСТ:")));
-  const crit = (p.match(/Проверка и критерий готовности[\s\S]*?(?=\n\n)/) ?? [""])[0];
+  // the Russian or the English prompt (WF_PROMPT_LANG)
+  const at = Math.min(...["СЦЕНАРНЫЙ ЛИСТ:", "SCENARIO SHEET:"].map((m) => p.indexOf(m)).filter((i) => i >= 0), p.length);
+  const sheet = p.slice(at < p.length ? at : 0);  // no marker (the review-fix prompt): the whole prompt, as before
+  const crit = (p.match(/(Проверка и критерий готовности|Check and done criterion)[\s\S]*?(?=\n\n)/) ?? [""])[0];
   return `[Pinned by the bench after the context was compacted: the summary above may have lost details. The task is still the same.]\n\n${crit}\n\n${sheet}`;
 }
 

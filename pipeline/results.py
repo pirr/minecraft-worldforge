@@ -24,7 +24,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 import wfenv  # noqa: E402
 
-COLUMNS = ["run", "date", "harness", "code", "experiment", "provider", "model", "quant", "thinking", "builder", "review",
+COLUMNS = ["run", "date", "harness", "code", "experiment", "provider", "model", "quant", "thinking", "builder", "review", "prompts",
            "sheet", "verdict", "wall_min", "total_min", "timeout", "tok_per_s", "turns", "ctx_peak", "selftest",
            "playthrough", "clean", "note"]
 ORDER = ["PASS", "PLAYABLE-UNTESTED", "BUILDS", "BROKEN", "TEMPLATE ONLY", "NOTHING", "PLAN-FAIL"]
@@ -95,7 +95,7 @@ def row(run_dir: str) -> dict | None:
         "model": info.get("model_builder") or text(os.path.join(run_dir, "model.txt")).split("\n")[0],
         "quant": "", "thinking": info.get("thinking_builder", ""),
         "builder": info.get("builder") or text(os.path.join(run_dir, "variant.txt")) or "single",
-        "review": "yes" if info.get("review") else "", "sheet": sheet, "verdict": score.get("verdict", ""),
+        "review": "yes" if info.get("review") else "", "prompts": info.get("prompt_lang", "ru"), "sheet": sheet, "verdict": score.get("verdict", ""),
         "wall_min": wall_min, "total_min": total, "timeout": "yes" if wall.isdigit() and int(wall) >= limit else "",
         "tok_per_s": round(tps, 1) if isinstance(tps, (int, float)) else "", "turns": metrics.get("turns", ""),
         "ctx_peak": metrics.get("ctx_peak", ""), "selftest": checks.get("selftest") or "",
@@ -117,7 +117,8 @@ def runs(root: str, exp: str | None) -> list[dict]:
 def summary(rows: list[dict]) -> str:
     groups = defaultdict(list)
     for r in rows:
-        groups[(r["experiment"] or "-", r["model"], r["thinking"], r["builder"] + (" +review" if r["review"] else ""))].append(r)
+        groups[(r["experiment"] or "-", r["model"], r["thinking"], r["builder"] + (" +review" if r["review"] else "")
+                + (f" {r['prompts']}" if r.get("prompts", "ru") != "ru" else ""))].append(r)
     if not groups:
         return "no runs"
     head = f"{'experiment':<22} {'model':<28} {'thinking':<8} {'builder':<16} {'runs':>4}  verdicts" + " " * 34 + "PASS min (median)"

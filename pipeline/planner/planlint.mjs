@@ -173,7 +173,7 @@ for (const [i, s] of ST.entries()) {
   if (s.npc && !N[s.npc]) fail(`${w}: npc "${s.npc}" is not in npcs`);
   if (!str(s.short) || s.short.trim().split(/\s+/).length > 8) fail(`${w}: short - the goal in up to 8 words`);
   for (const f of ["story", "players", "coop", "solo", "feedback"]) if (!str(s[f], 10)) fail(`${w}: "${f}" - write it (a sentence)`);
-  if (s.needsTwo) { two++; if (!/(один|одн|соло|если игрок|single|alone|одного)/i.test(s.solo ?? "")) warn(`${w}: needsTwo, but "solo" does not say what one player does`); }
+  if (s.needsTwo) { two++; if (!/(один|одн|соло|если игрок|single|alone|одного|solo|one player|by (him|her|them)sel)/i.test(s.solo ?? "")) warn(`${w}: needsTwo, but "solo" does not say what one player does`); }
   if (/^(иди|дойди|поговори|сходи|walk|talk)/i.test(low(s.players))) warn(`${w}: "players" starts with walking/talking - a main step needs a verb (02 §6: talk/walk alone scores 0)`);
   const d = s.details ?? {};
   switch (s.mechanic) {

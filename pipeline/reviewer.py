@@ -40,6 +40,8 @@ FORMAT = """Ответь ТОЛЬКО JSON такого вида:
  "issues": [{"severity": "high|medium|low", "stage": "<planner|map|structures|story|step:<id>|fights|texts>", "what": "<что не так, конкретно>", "fix": "<что сделать>"}],
  "verdict": "ok|fix"}
 verdict = fix, если есть замечание high или шаг ниже 14 из 20. Не больше 8 замечаний, самые важные. Только по делу, без общих слов."""
+# WF_PROMPT_LANG=en: the notes go to agents that work in English; the review itself stays the same (its scores are compared across runs)
+if os.environ.get("WF_PROMPT_LANG", "ru") == "en": FORMAT += "\nWrite why, what and fix in English (quote texts for players as they are, in Russian)."
 
 if MODE == "plan":
     system = SHORT + "Ты — строгий рецензент сценариев детских кооперативных миров Minecraft (2–3 игрока, дети 6+). Оцени ПЛАН до постройки. " \

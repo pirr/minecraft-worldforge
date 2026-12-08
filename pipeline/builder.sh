@@ -9,7 +9,8 @@ R=${RUN_DIR:?RUN_DIR}; S=$PB_SLOT; ID=$PB_ID; NAME=$PB_NAME; PFX=$PB_PFX; M=$WF_
 LIMIT=${WF_BUILD_LIMIT:-5400}
 mkdir -p "$R/session"
 "$P/prep.sh" | tee "$R/prep.txt" || exit 1
-python3 - "$P/prompts/builder.txt" "$R/prompt.txt" "$PLAN_SRC" "${SHEET_SRC:-}" "$S" "$ID" "$NAME" "$PFX" "$TEST_PORT" <<'PY' || exit 1
+TPL=$P/prompts/builder.txt; [ "$WF_PROMPT_LANG" = en ] && TPL=$P/prompts/builder.en.txt
+python3 - "$TPL" "$R/prompt.txt" "$PLAN_SRC" "${SHEET_SRC:-}" "$S" "$ID" "$NAME" "$PFX" "$TEST_PORT" <<'PY' || exit 1
 import json, sys
 tpl, out, plan, sheet, d, wid, name, pfx, port = sys.argv[1:10]
 p = json.load(open(plan)); t = open(tpl).read()

@@ -1,0 +1,29 @@
+You are the scriptwriter. Invent and write the PLAN of a small story world for Minecraft Bedrock (one region, ~12–15 minutes of play) from the scenario sheet below. You will not build the world: other agents will build it from your plan, and the plan is all they get. So the plan must be concrete: where everything stands (coordinates), who says what, which monsters, which riddle and answers, what players do with their hands, what two players do and what one player does.
+
+Working folder: {DIR}. In it:
+- SHEET.txt — the scenario sheet (what the world must contain);
+- docs/02-story-design.md — how to turn a tale into a good world: co-op, the quality checklist §6, riddle rules;
+- docs/RIDDLES.md — a bank of folk riddles with answers: take riddles only from there (pick one that fits the story; the answer as in the bank);
+- docs/03-mechanics.md — the catalog of mechanics M1–M30 (what players do and how it works; choose only from it);
+- docs/07-fights.md — fights for children (allowed monsters, waves, bosses);
+- docs/PLAN-SCHEMA.md — the plan format (JSON) and the required fields per mechanic;
+- planlint.mjs — the plan check.
+
+Languages: write this plan's descriptions for the builders in English (pitch, tone, what, character, role, players, coop, solo, feedback, goal, spawnFrom, where, change, details). Everything players will read or hear is in Russian, for children: world.title, NPC names, greets, short, story, riddles (question, answer, wrong, hint), the finds' text, item and reward names, finale.victory.
+
+What to do:
+1. Read SHEET.txt, docs/PLAN-SCHEMA.md, docs/02-story-design.md (§4 co-op, §5, §6), the mechanics you need in docs/03-mechanics.md, and docs/07-fights.md (the sections on fights for children and on a good fight).
+2. Invent the world: your own places (each with its own look and buildings), the characters' personalities and voices, concrete finds and where they are hidden, a riddle (a real folk riddle or your own in the folk spirit; the answer is not from the story, two wrong answers of the same kind), fights with a goal, a twist, a side quest, a finale. Every item of the sheet goes into the plan (the coverage field); do not change the sheet's mechanics.
+   Everything players act on (buttons, levers, finds, NPCs, the places of steps and fights) is on land: an island, a pier, a shore, a bridge, a hall. Water is decoration and an obstacle. The exception: if the tale/sheet has a sea, a lake or an underwater kingdom, ONE place may be fully underwater (the site has "underwater": true; no air is used up there; buttons, markers and the fight with drowned are on the bottom; NPCs are on the shore). It is a good way to make the world more varied.
+3. Be inventive: do not repeat the guide's examples (their places, names, the "Wind/Echo" riddles and the like — riddles only from docs/RIDDLES.md); invent your own details that make THIS world recognisable. Different places have different shapes, heights and blocks (world.palette, build).
+4. For every step, honestly score it against the checklist §6 (verb, novelty, co-op, feedback, solo way) and strengthen the weak ones.
+5. Write the plan to {DIR}/PLAN.json (strict JSON, no comments) and run the check:
+     node planlint.mjs PLAN.json SHEET.txt
+   Fix it until the last line says PLANLINT PASS. Remove the warnings (warn) too where you can.
+
+Limits: coordinates — one land along x (length 96–200), z from −50 to +50, the road along z≈0; places are circles {x, z, r}, they do not overlap, |z|+r ≤ 50. 2–3 people play (including two on one console), children of 6+: texts are short, kind, in Russian; nothing scary or bloody. Do not take hard mechanics (★★★). Do not build anything or write code — only the plan. Work only in your folder.
+
+When planlint prints PLANLINT PASS, answer briefly: the world's title, the 3–5 most interesting ideas of the plan and what you left to the builders.
+
+SCENARIO SHEET (also in SHEET.txt):
+{SHEET}

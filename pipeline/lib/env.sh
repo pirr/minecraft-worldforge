@@ -46,6 +46,7 @@ export WF_MODEL_WRITER=${WF_MODEL_WRITER:-$WF_MODEL_PLANNER}     # sheets and bo
 export WF_MODEL_REVIEW=${WF_MODEL_REVIEW:-$WF_MODEL_PLANNER}     # plan/world reviewer and the stuck-agent reviewer
 export WF_THINKING_BUILDER=${WF_THINKING_BUILDER:-low}
 export WF_THINKING_PLANNER=${WF_THINKING_PLANNER:-high}
+export WF_PROMPT_LANG=${WF_PROMPT_LANG:-ru}                 # ru | en: the language of the agents' instructions (players' texts stay Russian)
 # the agent's model list follows .env: regenerate it when .env is newer (2026-12-07: a stale list from the tests sent every
 # agent call to 127.0.0.1:59999 and the planner failed three times in 30 seconds)
 if [ -f "$WF_ROOT/.env" ] && [ -n "$WF_MODEL_BUILDER" ] && { [ ! -f "$PI_CODING_AGENT_DIR/models.json" ] || [ "$WF_ROOT/.env" -nt "$PI_CODING_AGENT_DIR/models.json" ]; }; then
@@ -128,6 +129,7 @@ info = {
     "model_builder": e("WF_MODEL_BUILDER"), "model_planner": e("WF_MODEL_PLANNER"), "model_review": e("WF_MODEL_REVIEW"),
     "thinking_builder": e("WF_THINKING_BUILDER"), "thinking_planner": e("WF_THINKING_PLANNER"),
     "builder": e("WF_BUILDER", "single"), "review": e("WF_REVIEW", "0") == "1",
+    "prompt_lang": e("WF_PROMPT_LANG", "ru"),
     "context": e("WF_CONTEXT", ""), "build_limit_s": int(e("WF_BUILD_LIMIT", "5400"))
 }
 json.dump(info, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)

@@ -32,6 +32,9 @@ PLAN = json.load(open(R + "/plan.json")); SHEET = open(R + "/sheet.txt").read() 
 ATTEMPTS = int(os.environ.get("STAGE_ATTEMPTS", 3)); MAX_CTX = int(os.environ.get("STAGE_MAX_CTX", 150000))
 MINUTES = {"map": 15, "structures": 30, "site": 12, "quests": 25, "story": 30, "step": 25, "fights": 20, "texts": 20, "final": 45}
 SPLIT = os.environ.get("WF_STRUCT_SPLIT", "0") == "1"
+# WF_PROMPT_LANG=en: the agents' instructions in English (texts for players stay Russian); prompt_en below
+EN = os.environ.get("WF_PROMPT_LANG", "ru") == "en"
+T = lambda ru, en: en if EN else ru
 SITE_IDS = [k for k in PLAN.get("sites", {}) if k != "camp"]
 T0 = time.time(); LIMIT_MIN = int(os.environ.get("TOTAL_MIN", 240))
 ALLOW = [r"under 40 minutes", r"estimated playing time"]
@@ -267,7 +270,8 @@ def pt_where(l):
     if k is None: return l
     frag = f"tools/play/{k:02d}_{sid}.sh"
     fl = next((j + 1 for j, x in enumerate(rd(frag).split("\n")) if x.strip() == text), None)
-    return l + f"  [это строка {fl or '?'} фрагмента {frag} (`{text[:80]}`); {PT} собирает стенд из фрагментов - правь фрагмент]"
+    return l + T(f"  [это строка {fl or '?'} фрагмента {frag} (`{text[:80]}`); {PT} собирает стенд из фрагментов - правь фрагмент]",
+                 f"  [this is line {fl or '?'} of the fragment {frag} (`{text[:80]}`); the bench assembles {PT} from the fragments - fix the fragment]")
 SERVER = {"built": None}
 def server_play(upto):
     """Run the playthrough up to step `upto` on the test server: a new step file needs a restart (reload does not see new files)."""
@@ -360,9 +364,9 @@ def session_digest(d, why):
                     a = a.get("command") or a.get("path") or a.get("file_path") or json.dumps(a, ensure_ascii=False)
                     cmds.append(re.sub(r"^cd \S+\s*(&&|;)\s*", "", " ".join(str(a).split()))[:120])
     if not texts and not cmds: return ""
-    stop = {"time cap": "остановлен по времени", "context cap": "остановлен: кончился контекст"}.get(why, "без отчёта")
-    return (f"[{stop}; отчёт собран из сессии] " + (" | ".join(texts[-3:]) if texts else "") +
-            ("\nпоследние команды: " + " ; ".join(cmds[-6:]) if cmds else ""))
+    stop = {"time cap": T("остановлен по времени", "stopped by the time cap"), "context cap": T("остановлен: кончился контекст", "stopped: out of context")}.get(why, T("без отчёта", "no report"))
+    return (f"[{stop}; " + T("отчёт собран из сессии", "report taken from the session") + "] " + (" | ".join(texts[-3:]) if texts else "") +
+            (T("\nпоследние команды: ", "\nlast commands: ") + " ; ".join(cmds[-6:]) if cmds else ""))
 
 def agent(name, n, text, allowed, minutes):
     d = f"{R}/stages/{name}-{n}"; os.makedirs(d + "/session", exist_ok=True); wr(d + "/prompt.txt", text)
@@ -604,19 +608,234 @@ structures.js (барьеры арен):
 СЕЙЧАС story.js:
 {rd(SC + "/story.js")}"""
     raise ValueError(stage)
+
+# WF_PROMPT_LANG=en: the same prompts in English (texts for players stay Russian)
+RULES_EN = f"""You build ONE stage of a Minecraft Bedrock story world (worldkit engine) in the folder {S}; world id `{ID}`, prefix `{PFX}`. Other agents build the other stages from one PLAN by the scriptwriter (it is a contract: take ids, coordinates, flags and answers as in the plan; do not change the plan itself).
+Write only your stage's files (other changes are undone). Do not run servers, docker or git; you may run node tools/worldkit/lint.mjs addon/{ID}_bp and node tools/worldkit/lookup.mjs (reference), and node tools/worldkit/terrain.mjs addon/{ID}_bp <site> shows the terrain around a place (a height map; do not write your own probe scripts for this). Reading the sources of the engine and of the checks is blocked: the functions you can import are in tools/worldkit/API.md (grep it). Look for the cause of a FAIL in its line and in the world (dbg.sh step / mobs / fight / col), not in the checks' sources (lint.mjs, content-check.mjs): every FAIL message already says what is wrong and how to fix it.
+The bench's script checks the stage after you (lint and the comparison with the plan; for steps, the bot plays through on a server); the stage is done only when that check passes. Texts for players (everything they read or hear): in Russian, for children. Code, comments and your report: in English. End with a report of up to 10 lines."""
+def sub(keys): return {k: PLAN.get(k) for k in keys if k in PLAN}
+def prompt_en(stage, i=None):
+    if stage == "map":
+        return f"""{RULES_EN}
+
+STAGE: the map. Rewrite {SC}/map.js whole (it holds the template's sample now): ONE land (LANDS of one element, no gates), SITES with exactly the plan's id, x, z, r (and base, if any), the plan's water (RIVERS or the land's water), a road along z≈0 from x0+2 to x1-2 and branches to the places (ROUTES), STAIRS for places with a base, WALK_CHECKS = [] if not needed. The land's style from the plan. Before you end, run node tools/worldkit/geocheck.mjs addon/{ID}_bp: the stage is accepted only with no FAIL in it (most often - steps higher than 1 block on the road: level the hills by the road or raise/lower the places).
+
+PLAN (the part you need):
+{J(sub(["world", "sites", "water"]))}
+
+REFERENCE (04-terrain.md):
+{section("04-terrain.md", "## The layout", "## structures.js")}
+
+FUNCTIONS (API.md):
+{api("map.js", "geo.js", "noise.js")}
+
+map.js NOW (a sample, replace it):
+{rd(SC + "/map.js")}"""
+    if stage == "site":
+        sid = i; st_ = PLAN["sites"][sid]
+        here = lambda o: isinstance(o, dict) and (o.get("site") == sid or (o.get("details") or {}).get("site") == sid)
+        steps = [x for x in STEPS if here(x)]; fights = {k: v for k, v in PLAN.get("fights", {}).items() if here(v)}
+        extra = {k: PLAN[k] for k in ("twist", "finale", "side") if k in PLAN and sid in json.dumps(PLAN[k], ensure_ascii=False)}
+        others = {k: {c: v.get(c) for c in ("x", "z", "r")} for k, v in PLAN["sites"].items() if k != sid}
+        return f"""{RULES_EN}
+
+STAGE: the buildings of one place — «{sid}». Write {SC}/site_{sid}.js:
+  import {{ ... }} from "./build.js";  import {{ SITES, siteY, ground, site }} from "./geo.js";
+  export function build() {{ ... }}   — every block of this place (box, at, ring, cottage, ...), from siteY("{sid}"), inside the place's circle (r = {st_.get("r")}) and next to it;
+  export const PREFABS = [prefab(...)] — only if the plan's build is the name of a ready building;
+  export const NAME = {{...}} — data for the steps' code, if they need it (e.g. the coordinates of stepping stones); steps import it from ./site_{sid}.js.
+The place looks as its "what" and "build" say (its own blocks from world.palette, not like the other places). Prepare the base for what this place's steps need: a full block under a button/lever, a pillar under a target, water under stepping stones, an opening for a door, the ring of an arena.
+Do NOT put buttons, levers, plates, targets, finds or doors/gates with flags here — the next stage (quests.js) puts them at the plan's points. If this place has a door or gate players must not walk around: build a ring with an opening or a crossWall(x, z0, z1) across the whole land (the quests stage puts the gate into the opening: crossGate with the same x, z0, z1) — and say in the report where the opening is.
+siteY() is the first air block (where players stand), not the ground block: a block at siteY() is 1 up.
+The place's terrain: node tools/worldkit/terrain.mjs addon/{ID}_bp {sid} (once). Do not touch other places (other agents build them): {json.dumps(others, ensure_ascii=False)}
+The bench's check: lint with no new FAIL and the place built (plan site {sid}).
+
+THE PLACE IN THE PLAN:
+{J({"site": {sid: st_}, "world": PLAN.get("world"), "steps here": steps, "fights here": fights, **extra})}
+
+REFERENCE: 04-terrain.md (structures.js):
+{section("04-terrain.md", "## structures.js", "## Do it land by land")}
+
+FUNCTIONS (API.md):
+{api("build.js", "geo.js")}"""
+    if stage == "quests":
+        return f"""{RULES_EN}
+
+STAGE: the quest blocks. The places' buildings are built already (the site_<id>.js files below, do not change them). Write {SC}/quests.js:
+- FIXTURES: the M2 keys (levers/plates at details.points), the M8 targets (minecraft:target at details.targets from the shooting line, over water or on pillars — out of reach on foot), other blocks players press; every fixture has its own id and group (group = the handler, the step's agent writes it).
+- MARKERS: the M7 finds (details.finds, one set per step) and the side quest's finds (side.finds, a set of its own) — off the road, where the plan says.
+- BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes (a barrier that closes behind the team).
+- WALLS: [[x, () => crossWall(x, z0, z1)]] — walls across the land for gates that are not in the places' buildings; the gate in the opening — crossGate(x, z0, z1, block, {{ openFlag }}) in BARRIERS. Players walk around a door or gate in the open field: put it in the opening of a place's ring, in the opening of a crossWall, between walls or on a bridge.
+Coordinates: the plan's points {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. A button/lever stands on a FULL block (not a fence, not a wall, not a bottom slab, not leaves, not a path). The bench writes structures.js from site_*.js and quests.js — do not change it.
+
+PLAN:
+{J({k: PLAN[k] for k in PLAN if k not in ("coverage",)})}
+
+REFERENCE: 06-changing-blocks.md (barriers):
+{section("06-changing-blocks.md", "# 06")[:6000]}
+
+FUNCTIONS (API.md):
+{api("build.js", "geo.js", "gen.js")}
+
+THE PLACES' BUILDINGS:
+{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files())}
+
+quests.js NOW:
+{rd(SC + "/quests.js")}"""
+    if stage == "structures" and split_world():
+        return f"""{RULES_EN}
+
+STAGE: fixing the buildings. The places' buildings are in {SC}/site_<id>.js (export function build(), PREFABS), the quest blocks in {SC}/quests.js (FIXTURES, MARKERS, BARRIERS, WALLS). Change only these files; the bench writes structures.js from them. Fix what is said below without breaking the rest: each place still looks as in the plan, the quest points stay at the plan's spots.
+
+PLAN:
+{J({k: PLAN[k] for k in PLAN if k not in ("coverage",)})}
+
+REFERENCE: 06-changing-blocks.md (barriers):
+{section("06-changing-blocks.md", "# 06")[:6000]}
+
+FUNCTIONS (API.md):
+{api("build.js", "geo.js", "gen.js")}
+
+FILES:
+{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files() + ["quests.js"])}"""
+    if stage == "structures":
+        return f"""{RULES_EN}
+
+STAGE: the buildings. Rewrite {SC}/structures.js whole: every place of the plan looks as its "what" and "build" say (its own shape, its own blocks from world.palette; different places look different), and the camp. The blocks for the mechanics follow the plan (siteY() is the first air block, where players stand: a block at siteY() is 1 up):
+- FIXTURES: the M2 keys (levers/plates at details.points), the M8 targets (minecraft:target at details.targets from the shooting line, over water or on pillars — out of reach on foot), other blocks players press; every fixture has its own id and group (group = the handler, the step's agent writes it).
+- MARKERS: the M7 finds (details.finds, one set per step) and the side quest's finds (side.finds, a set of its own) — off the road, where the plan says.
+- BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes (a barrier that closes behind the team).
+Coordinates: the plan's points {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. A button/lever stands on a FULL block (not a fence, not a wall, not a bottom slab, not leaves, not a path).
+
+PLAN:
+{J(PLAN)}
+
+REFERENCE: 04-terrain.md (structures.js):
+{section("04-terrain.md", "## structures.js", "## Do it land by land")}
+
+06-changing-blocks.md (barriers):
+{section("06-changing-blocks.md", "# 06")[:6000]}
+
+FUNCTIONS (API.md):
+{api("build.js", "geo.js", "gen.js")}
+
+map.js (done, do not change):
+{rd(SC + "/map.js")}
+
+structures.js NOW (a sample, replace it):
+{rd(SC + "/structures.js")}"""
+    if stage == "story":
+        return f"""{RULES_EN}
+
+STAGE: the story (data). Rewrite {SC}/story.js whole: WORLD (the plan's title, the intro, victory = finale.victory), JOURNAL, KIT (leather armour + the plan's kit: a bow with ["infinity",1] and an arrow if there are targets), REWARDS (the plan's rewards; armour better than leather as a reward), NPCS (id, name and place from the plan: pos: site(site, dx, dz)), CAMPS (the camp), FIGHTS (every fight of the plan with the same ids: monsters, names, waves, center = the fight's place, spawns, arena as planned; a guard fight is trigger "manual", the step's code starts it), CHAPTERS (one chapter, land 0; twist = twist.what; the steps exactly in the plan's order: first a talk with the one who gives the first task, then for each step of the plan: M6 → talk with choices (the right answer exactly answer, with flag = the step's flag; the wrong ones — wrong: "a hint"), M4 → {{type: "fight", fight}}, the rest → {{type: "flag", flag, mechanic: "M<n>", at: [x, z] of the place]}}), SIDE (the plan's side quest with the same id, set = the set of its finds in structures.js), TALK (lines from the plan: characters, greets; keys "0.<n>", "0.*", "*", done).
+Every step's text (in Russian): what to do and where (with a landmark; north = -z, south = +z, east = +x). Never print the riddle's answer in the texts.
+
+PLAN:
+{J(PLAN)}
+
+REFERENCE: 05-story-data.md:
+{section("05-story-data.md", "## Exports", "## What the engine")}
+
+07-fights.md (fight data):
+{section("07-fights.md", "## Fight data", "## Boss moves")}
+
+FUNCTIONS: {api("geo.js")[:1500]}
+
+{"quests.js" if split_world() else "structures.js"} (done, do not change; take the ids of MARKERS sets, barriers and fixtures from here):
+{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
+
+story.js NOW (a sample, replace it):
+{rd(SC + "/story.js")}"""
+    if stage == "step":
+        s = STEPS[i]; flat = story_steps() or []; k = key_of(s, flat)
+        prev = "0.0" if i == 0 else None
+        if i > 0:
+            pk = key_of(STEPS[i - 1], flat); prev = flat[pk + 1][0] if pk is not None and pk + 1 < len(flat) else "?"
+        after = "done" if k is not None and k + 1 >= len(flat) else (flat[k + 1][0] if k is not None else "?")
+        need_mod = s["mechanic"] not in ("M4", "M6", "M18")
+        extra = [f for f, owner in ((PLAN.get("twist", {}).get("flag"), PLAN.get("twist", {}).get("afterStep")), (((PLAN.get("finale") or {}).get("change") or {}).get("flag"), (PLAN.get("finale") or {}).get("step"))) if f and owner == s["id"]]
+        fights = {k2: v for k2, v in PLAN.get("fights", {}).items() if v.get("step") == s["id"] or k2 == s.get("details", {}).get("fight") or k2 == s.get("details", {}).get("guard")}
+        rec = section("03-mechanics.md", f"### {s['mechanic']} ", "\n### M")
+        return f"""{RULES_EN}
+
+STAGE: the step «{s['short']}» ({s['id']}, {s['mechanic']}) — number {i + 1} of {len(STEPS)}. In story.js it is step {flat[k][0] if k is not None else '?'}.
+{"1. Write the module " + SC + "/step_" + s["id"] + '.js: export function done() — true when the players have done the step (by their actions: presses, where they stand, hits, found markers state().got); export const HANDLERS = {} — the handlers of the fixture groups of this step (groups from structures.js; a group name is unique); export const TICKS = [] — functions run once a second; export function init() (optional). While the step is not active (step()?.flag !== "' + s["flag"] + '"), count nothing. Progress — setFlagProgress("' + s["flag"] + '", "1/3"), a sound and particles on every success. Solo: if there is one player (everyone().length === 1), one player can do the step. mechanics.js (the bench writes it) sets the flag of the step from your done() — do not call setFlag for that flag yourself.' if need_mod else "1. This step needs no mechanic code (" + ("a talk with choices in story.js" if s["mechanic"] in ("M6", "M18") else "a fight — the engine runs it") + "); " + ("the module " + SC + "/step_" + s["id"] + ".js is needed only for: " + ", ".join(extra) if extra else "do not write a module") + "."}
+{("   This step owns the flags " + ", ".join(extra) + ": export const flags = { " + ", ".join(f'{f}: () => <condition>' for f in extra) + " } — mechanics.js sets a flag when its condition becomes true (e.g. when step " + s["id"] + ' is done: hasFlag("' + s["flag"] + '") or the fight is won).') if extra else ""}
+{("   The guard fight " + ", ".join(fights) + ': start it with startFight("<id>") (combat.js) once, when a player comes near the guarded place while the step is active (remember it in mem()).') if any(v.get("trigger") == "manual" for v in fights.values()) else ""}
+2. Write tools/play/{i:02d}_{s['id']}.sh — the bot's actions for this step (play.sh commands: site, walk, tpto, stand, press, talk, answer, arrow, winfight, sleep; a second bot for co-op: tools/worldkit/bot.sh start {PORT} Bot2 and [bot] in the commands). Before your fragment the story is at step {prev}, after it it must be at {after}: if there are talk steps between them, do them too. No expect and no summary (the bench adds them). Play like a player: no dbg.sh flag/set/next/win and no mc.sh setblock/fill/give; arrow only from 8+ blocks from the target.
+The bench's check: lint, the comparison with the plan, then a server: the playthrough of every step up to this one.
+
+THE PLAN'S STEP:
+{J(s)}
+{("THE STEP'S FIGHTS:" + chr(10) + J(fights)) if fights else ""}
+{("RIDDLES:" + chr(10) + J(PLAN.get("riddles"))) if s["mechanic"] == "M6" else ""}
+
+RECIPE {s['mechanic']} (03-mechanics.md):
+{rec}
+
+HOOKS (03):
+{section("03-mechanics.md", "## The hooks every mechanic uses", chr(10) + "## Recipes")}
+
+FUNCTIONS (API.md): {api("campaign.js", "util.js", "combat.js")}
+
+play.sh (the bot's commands):
+{rd("tools/worldkit/play.sh").split("C=${1")[0]}
+
+{"quests.js (do not change; the places' buildings are site_<id>.js, you may import their data)" if split_world() else "structures.js (do not change)"}:
+{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
+
+story.js (do not change):
+{rd(SC + "/story.js")}
+
+The playthrough fragments of the earlier steps: {", ".join(sorted(os.listdir(S + "/tools/play"))) if os.path.isdir(S + "/tools/play") else "none"}"""
+    if stage == "fights":
+        return f"""{RULES_EN}
+
+STAGE: the fights. Finish FIGHTS in {SC}/story.js (change only FIGHTS and what they need): the fights' goals from the plan (goal), where the monsters come from (spawnFrom → spawns 10–28 blocks from the centre, from two sides if the plan says so), waves that «teach, then test», monster names from the story (in Russian), bosses with phases and messages (07), arenas (arena.barrier from structures.js, entry, r), after — the message after the win (in Russian). Monsters only from the list for children.
+
+PLAN (fights):
+{J(PLAN.get("fights"))}
+
+REFERENCE 07-fights.md:
+{section("07-fights.md", "# 07", "## Testing a fight")}
+
+structures.js (the arenas' barriers):
+{chr(10).join(l for l in rd(SC + ("/quests.js" if split_world() else "/structures.js")).split(chr(10)) if "barrier" in l.lower())}
+
+story.js NOW:
+{rd(SC + "/story.js")}"""
+    if stage == "texts":
+        return f"""{RULES_EN}
+
+STAGE: texts and characters. In {SC}/story.js rewrite ONLY the texts (the Russian strings: WORLD.intro/victory, the steps' short and text, after, TALK, NPC names may be refined, SIDE title/text/found) — in the world's one voice (world.tone) and with the characters' personalities from the plan. Each character talks in their own way; tasks say what to do and where (with a landmark), up to 4 short paragraphs. Never print the riddle's answer. Do NOT change the structure (ids, flags, steps, coordinates, fights, rewards): the bench compares everything but the texts.
+
+PLAN (world and characters):
+{J(sub(["world", "npcs", "steps", "twist", "side", "finale", "riddles"]))}
+
+REFERENCE (05, dialogue):
+{section("05-story-data.md", "## Dialogue", "## What the engine")}
+
+story.js NOW:
+{rd(SC + "/story.js")}"""
+    raise ValueError(stage)
+if EN: RULES, prompt = RULES_EN, prompt_en
 NOTES = json.load(open(os.environ["REVIEW_NOTES"])) if os.environ.get("REVIEW_NOTES") else {}
 REPAIR = {}  # stage -> lint lines of a failed final verify (final_repair)
 def notes(label, name):
     ks = [label, name] + ([f"step:{label.split('-', 1)[1]}"] if label.startswith("step") else [])
     rp = REPAIR.get(name, [])
-    if rp: return "\n\nИТОГОВАЯ ПРОВЕРКА мира нашла (мир собран, бот его проходит; исправь эти строки в своём файле, не ломая остального):\n" + \
+    if rp: return T("\n\nИТОГОВАЯ ПРОВЕРКА мира нашла (мир собран, бот его проходит; исправь эти строки в своём файле, не ломая остального):\n",
+                    "\n\nTHE FINAL CHECK of the world found (the world is built and the bot plays it; fix these lines in your file without breaking the rest):\n") + \
         "\n".join("- " + short(l, 600) for l in rp)
     its = [i for k in ks for i in NOTES.get(k, [])]
     if not its: return ""
-    return "\n\nЗАМЕЧАНИЯ РЕЦЕНЗЕНТА к готовому миру (мир уже проходится ботом; исправь эти места, не ломая остальное):\n" + "\n".join(f"- [{i.get('severity')}] {i.get('what')} → {i.get('fix')}" for i in its)
+    return T("\n\nЗАМЕЧАНИЯ РЕЦЕНЗЕНТА к готовому миру (мир уже проходится ботом; исправь эти места, не ломая остальное):\n",
+             "\n\nTHE REVIEWER'S NOTES on the finished world (the bot already plays it; fix these spots without breaking the rest):\n") + "\n".join(f"- [{i.get('severity')}] {i.get('what')} → {i.get('fix')}" for i in its)
 def fixer(stage, base, fails, tried, n):
-    return base + f"\n\nЭТО ПОПЫТКА {n}: проверка стенда после прошлой попытки нашла:\n" + "\n".join("- " + short(f, 800) for f in fails) + \
-        ("\n\nУже пробовали (не помогло, не повторяй):\n" + "\n".join(tried) if tried else "") + "\nИсправь причину в файлах этапа."
+    return base + T(f"\n\nЭТО ПОПЫТКА {n}: проверка стенда после прошлой попытки нашла:\n", f"\n\nTHIS IS ATTEMPT {n}: the bench's check after the last attempt found:\n") + \
+        "\n".join("- " + short(f, 800) for f in fails) + \
+        (T("\n\nУже пробовали (не помогло, не повторяй):\n", "\n\nAlready tried (it did not help, do not repeat it):\n") + "\n".join(tried) if tried else "") + \
+        T("\nИсправь причину в файлах этапа.", "\nFix the cause in your stage's files.")
 
 def skeleton():
     """After the map: structures.js with the camp only, a minimal story.js, mechanics.js wiring with no steps (so lint means something)."""
@@ -692,7 +911,7 @@ def to_structures(label, name, n, i, back, gate):
     """Hand FAIL lines whose cause is in the buildings to the structures agent; returns (gate fails, what the handoff broke)."""
     HANDOFFS[0] += 1
     why = short(rd(f"{R}/stages/{label}-{n}/report.md").strip(), 1500)
-    text = fixer("structures", prompt("structures"), back + ([f"Агент этапа {name} разобрался в причине:\n{why}"] if why else []), [], HANDOFFS[0] + 1)
+    text = fixer("structures", prompt("structures"), back + ([T(f"Агент этапа {name} разобрался в причине:\n{why}", f"The agent of the {name} stage looked into the cause:\n{why}")] if why else []), [], HANDOFFS[0] + 1)
     lint_before = {norm(l) for l in lint()[0]}
     agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
     f2 = handoff_broke(lint_before, i); fails = gate()
@@ -701,8 +920,10 @@ def to_structures(label, name, n, i, back, gate):
     # spots; those lines name story.js, the step agent may not edit it and failed 3 times)
     while f2 and HANDOFFS[0] < 3:
         HANDOFFS[0] += 1
-        text = fixer("structures", prompt("structures"), ["Твоя прошлая правка построек сломала то, что до неё проходило. "
-                     "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:"] + f2, [], HANDOFFS[0] + 1)
+        text = fixer("structures", prompt("structures"), [T("Твоя прошлая правка построек сломала то, что до неё проходило. "
+                     "Строки про story.js (NPC, арены) — тоже из-за твоих блоков: убери или сдвинь свои блоки, story.js не меняй:",
+                     "Your last change of the buildings broke what passed before it. The lines about story.js (NPCs, arenas) come from "
+                     "your blocks too: remove or move your blocks, do not change story.js:")] + f2, [], HANDOFFS[0] + 1)
         agent(f"{label}-to-structures", HANDOFFS[0], text, STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"], MINUTES["structures"])
         f2 = handoff_broke(lint_before, i); fails = gate()
     log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
@@ -748,9 +969,12 @@ def run_stage(name, i=None):
         # once; if they stay, the stage stops here instead of spending another attempt.
         if prev is not None and set(fails) == prev:
             if not handed and name in ("story", "fights", "step") and HANDOFFS[0] < 3:
-                fails, f2 = to_structures(label, name, n, i, [f"Агент этапа {name} ({label}) дважды не смог убрать строки ниже, а постройки "
+                fails, f2 = to_structures(label, name, n, i, [T(f"Агент этапа {name} ({label}) дважды не смог убрать строки ниже, а постройки "
                                           "он менять не может. Если причина в твоих блоках (высота, место, проход, что под ними) — исправь блоки; "
-                                          "если причина не в постройках, ничего не меняй и так и напиши в отчёте."] + fails, gate)
+                                          "если причина не в постройках, ничего не меняй и так и напиши в отчёте.",
+                                          f"The agent of the {name} stage ({label}) failed twice to clear the lines below, and it may not change "
+                                          "the buildings. If the cause is in your blocks (height, place, passage, what is under them), fix the blocks; "
+                                          "if the cause is not in the buildings, change nothing and say so in the report.")] + fails, gate)
                 if not fails and not f2: return True
                 fails = fails + [f for f in f2 if f not in fails]
             if set(fails) == prev:
@@ -758,7 +982,7 @@ def run_stage(name, i=None):
                 return False
         prev = set(fails)
         rep = f"{R}/stages/{label}-{n}/report.md"
-        tried.append(f"- попытка {n}: " + short(rd(rep).strip(), 700).replace("\n", " "))
+        tried.append(T(f"- попытка {n}: ", f"- attempt {n}: ") + short(rd(rep).strip(), 700).replace("\n", " "))
     return False
 
 def final():
@@ -809,7 +1033,7 @@ def final_repair():
     for l in lines:
         m = re.match(r"FAIL playthrough line (\d+):", l)
         k = step_of_line(int(m.group(1))) if m else None
-        if k is not None: steps.setdefault(k, []).append(l + f"  (это строка твоего tools/play/{k:02d}_{STEPS[k]['id']}.sh)")
+        if k is not None: steps.setdefault(k, []).append(l + T(f"  (это строка твоего tools/play/{k:02d}_{STEPS[k]['id']}.sh)", f"  (this is a line of your tools/play/{k:02d}_{STEPS[k]['id']}.sh)"))
         elif re.search(r"never says|formatted differently", l): route["texts"].append(l)
         elif re.search(r"FIGHTS\.|arena", l): route["fights"].append(l)
         elif l.startswith("FAIL structures.js"): route["structures"].append(l)

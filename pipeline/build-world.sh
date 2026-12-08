@@ -50,21 +50,28 @@ import sys; s = open(sys.argv[1]).read(); i = s.index('## Fights for children');
 k = s.index('## Fight data'); l = s.index('```js', k)
 open(sys.argv[2], "w").write('# 07 — Fights (rules for planning)\n\n' + s[k:l] + s[i:j])
 PY
-cp "$P/planner/PLAN-SCHEMA.md" "$PW/docs/"; cp "$P/planner/planlint.mjs" "$PW/"
+# WF_PROMPT_LANG=en: the planner's instructions and the plan format in English (texts for players stay Russian)
+EN=0; [ "$WF_PROMPT_LANG" = en ] && EN=1
+if [ $EN = 1 ]; then cp "$P/planner/PLAN-SCHEMA.en.md" "$PW/docs/PLAN-SCHEMA.md"; else cp "$P/planner/PLAN-SCHEMA.md" "$PW/docs/"; fi
+cp "$P/planner/planlint.mjs" "$PW/"
 # riddle bank: riddles only from the bank; the last 8 used ones are not offered again (and fail planlint)
 RECENT=$WF_HOME/recent-riddles.json
 cp "$P/planner/riddles.json" "$PW/"; [ -f "$RECENT" ] && cp "$RECENT" "$PW/recent-riddles.json"
-python3 - "$P/planner/riddles.json" "$RECENT" "$PW/docs/RIDDLES.md" <<'PY'
+EN=$EN python3 - "$P/planner/riddles.json" "$RECENT" "$PW/docs/RIDDLES.md" <<'PY'
 import json, os, re, sys
 b = json.load(open(sys.argv[1])); rec = json.load(open(sys.argv[2])) if os.path.exists(sys.argv[2]) else []
 n = lambda t: re.sub(r"\s+", " ", re.sub(r"[^а-яa-z0-9 ]+", " ", t.lower().replace("ё", "е"))).strip()
 used = lambda r: any(n(r["key"]) in n(x) for x in rec)
 L = ["# Народные загадки (бери загадку только отсюда)", "", "Вопрос пиши как здесь (можно в голосе персонажа: «Ква! ...»), ответ — первый из указанных.",
      "Неверные ответы придумай сам: того же рода, но такие, что к загадке явно не подходят (не другой корнеплод к «Сидит девица в темнице»).", ""]
+if os.environ.get("EN") == "1":
+    L = ["# Folk riddles (take a riddle only from here)", "", "Write the question as here, in Russian (it may be in the character's voice: «Ква! ...»); the answer is the first one given.",
+         "Invent the wrong answers yourself, in Russian: of the same kind, but clearly not fitting the riddle (not another root vegetable for «Сидит девица в темнице»).", ""]
 L += [f"- {r['q']} — **{r['a'][0]}**" for r in b if not used(r)]
 open(sys.argv[3], "w").write("\n".join(L) + "\n")
 PY
-sed -e "s|{DIR}|$PW|g" "$P/prompts/planner.txt" | python3 -c "import sys; t=sys.stdin.read(); print(t.replace('{SHEET}', open('$PW/SHEET.txt').read()))" >"$R/planner/prompt.txt"
+PTPL=$P/prompts/planner.txt; [ $EN = 1 ] && PTPL=$P/prompts/planner.en.txt
+sed -e "s|{DIR}|$PW|g" "$PTPL" | python3 -c "import sys; t=sys.stdin.read(); print(t.replace('{SHEET}', open('$PW/SHEET.txt').read()))" >"$R/planner/prompt.txt"
 echo "$WF_MODEL_PLANNER" >"$R/planner/model.txt"
 
 plan_once() {  # $1 = prompt file, $2 = tag
@@ -78,9 +85,15 @@ for fix in 1 2; do
   ( cd "$PW" && node planlint.mjs PLAN.json SHEET.txt ) >"$R/planner/planlint.txt" 2>&1 && break
   [ -f "$PW/PLAN.json" ] || echo "no PLAN.json" >>"$R/planner/planlint.txt"
   mark "planner: fixing the plan (try $fix)"
+  if [ $EN = 1 ]; then
+  { echo "You are the scriptwriter. The folder $PW holds the world plan PLAN.json (format docs/PLAN-SCHEMA.md, sheet SHEET.txt), but the check"
+    echo "node planlint.mjs PLAN.json SHEET.txt does not pass it. Fix in PLAN.json what the FAIL lines point at (do not simplify the idea, the places or the texts;"
+    echo "texts for players stay in Russian), run the check again and repeat until PLANLINT PASS. Work only in this folder. The check's output:"; echo; cat "$R/planner/planlint.txt"; } >"$R/planner/prompt-fix$fix.txt"
+  else
   { echo "Ты — сценарист. В папке $PW лежит план мира PLAN.json (формат docs/PLAN-SCHEMA.md, лист SHEET.txt), но проверка"
     echo "node planlint.mjs PLAN.json SHEET.txt его не пропускает. Исправь в PLAN.json то, на что указывают строки FAIL (замысел, места и тексты не упрощай),"
     echo "запусти проверку снова и повторяй, пока не будет PLANLINT PASS. Работай только в этой папке. Вывод проверки:"; echo; cat "$R/planner/planlint.txt"; } >"$R/planner/prompt-fix$fix.txt"
+  fi
   plan_once "$R/planner/prompt-fix$fix.txt" "fix$fix"
 done
 ( cd "$PW" && node planlint.mjs PLAN.json SHEET.txt ) >"$R/planner/planlint.txt" 2>&1; pl=$?
@@ -99,9 +112,15 @@ if [ "${WF_REVIEW:-0}" = 1 ]; then
   python3 "$P/reviewer.py" plan "$R" >>"$R/planner/log.txt" 2>&1
   rv=$(ls "$R"/review-plan-*.json 2>/dev/null | tail -1)
   if [ -n "$rv" ] && python3 -c "import json,sys; j=json.load(open('$rv')); sys.exit(0 if (j.get('review') or {}).get('verdict')=='fix' else 1)"; then
-    { echo "Ты — сценарист. В папке $PW лежит твой план мира PLAN.json (формат docs/PLAN-SCHEMA.md, лист SHEET.txt). Рецензент прочитал его до постройки и нашёл замечания (ниже)."
+    { if [ $EN = 1 ]; then
+      echo "You are the scriptwriter. The folder $PW holds your world plan PLAN.json (format docs/PLAN-SCHEMA.md, sheet SHEET.txt). A reviewer read it before the build and found issues (below)."
+      echo "Fix the plan by the issues: strengthen the weak steps (scores by the checklist of docs/02-story-design.md §6), without simplifying the idea or dropping sheet items. The ids of places, steps and flags may stay."
+      echo "Then run node planlint.mjs PLAN.json SHEET.txt until PLANLINT PASS. Texts for players stay in Russian. Work only in this folder. Answer briefly what you changed."; echo
+      else
+      echo "Ты — сценарист. В папке $PW лежит твой план мира PLAN.json (формат docs/PLAN-SCHEMA.md, лист SHEET.txt). Рецензент прочитал его до постройки и нашёл замечания (ниже)."
       echo "Исправь план по замечаниям: усиль слабые шаги (оценки по чек-листу docs/02-story-design.md §6), не упрощая замысел и не выбрасывая пункты листа. Id мест, шагов и флагов можно оставить."
       echo "Потом запусти node planlint.mjs PLAN.json SHEET.txt и добейся PLANLINT PASS. Работай только в этой папке. Ответь коротко, что изменил."; echo
+      fi
       python3 -c "import json; j=json.load(open('$rv'))['review']; print(json.dumps({'steps':[{k:s.get(k) for k in ('id','total','why')} for s in j.get('steps',[])],'issues':j.get('issues',[])}, ensure_ascii=False, indent=1))"; } >"$R/planner/prompt-review.txt"
     plan_once "$R/planner/prompt-review.txt" review
     if ( cd "$PW" && node planlint.mjs PLAN.json SHEET.txt ) >"$R/planner/planlint-after-review.txt" 2>&1; then cp "$PW/PLAN.json" "$R/plan.json"; python3 "$P/reviewer.py" plan "$R" >>"$R/planner/log.txt" 2>&1

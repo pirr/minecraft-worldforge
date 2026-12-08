@@ -1,0 +1,38 @@
+Build a small story world «{TITLE}» (ONE level) for a Minecraft Bedrock server, strictly from the scriptwriter's ready PLAN (PLAN.json, also below) and the scenario sheet.
+
+Project: {DIR}
+Start with docs/worldbuilding/README.md (the order of work and the map of chapters); read chapters as you need them: 04 the map and buildings, 05 story.js, 03 mechanics (ready recipes: node tools/worldkit/lookup.mjs recipe M7), 07 fights, 09 testing and the playthrough script (the guide and the tools in tools/worldkit/ are written for exactly this task). Do not read big reference files whole — use tools/worldkit/lookup.mjs. Every engine function you can import into your files, with signatures and notes, is in tools/worldkit/API.md: read it instead of the engine's sources (campaign.js, build.js, geo.js and others): reading the engine's sources is blocked on this bench. Look for the cause of a FAIL in its line and in the world (dbg.sh step / mobs / fight / col), not in the checks' sources (lint.mjs, content-check.mjs): every FAIL message already says what is wrong and how to fix it.
+
+World parameters: id `{ID}`, world name `{NAME}`, prefix `{PFX}`. Texts for players are in Russian (everything players read or hear: names, dialogue, step texts, titles, item names); everything else — code, comments, your notes and the report — in English. 2–3 people play (including two on one console in split-screen), there are children.
+
+This is a short test world of one region (one land in LANDS, one chapter, no gates). So lint gives one error «estimated playing time ... is under 40 minutes» — it is expected and allowed, do not fix it. Every other lint error and geocheck problem must be fixed. The guide's rules «4–6 regions» and «5 families» do not apply to this world — do exactly what the sheet says.
+
+The scriptwriter's plan is ready and agreed (the file PLAN.json in the project root; format — tools/worldkit/PLAN-SCHEMA.md): places, characters, steps, fights, the riddle, the twist, the side quest and the finale. Do not invent your own story — implement the whole plan as it is written. The plan is a CONTRACT: take the place ids (map.js SITES), the x/z/r coordinates, the character ids (NPCS), the step flags, the fight ids (FIGHTS) and the riddle's answers exactly as in the plan. Write the players' texts from the plan (story, greets, character, tone) — lively, in varied words, in one voice. Make the buildings as the plan says (what, build, world.palette) — different places must look different. Do not change PLAN.json: lint compares the world with it (the `plan ...` lines), and the final check takes the original plan. If something in the plan is truly impossible, make the closest variant and say in the report what you changed and why.
+
+The world is made from scratch with tools/worldkit/new-world.sh (it creates addon/{ID}_bp, data-{ID} and the service {ID}). Do not read or copy other worlds of the project (folders addon/*_bp other than yours) — work from the guide and the template. Work only inside the project folder (temporary files may go to /tmp).
+
+Important limits (follow them; the bench's guard blocks some dangerous commands). Allowed and needed: tools/worldkit/testserver.sh, bot.sh, mc.sh, dbg.sh, play.sh, verify.sh — you may and should start the test server:
+- Other Minecraft servers may run on this machine, people may be playing on them. Do not touch them, do not run ./world.sh, do not use docker compose or direct docker commands. Every mc.sh/dbg.sh call is for the test server only (-c mc-{ID}-test or MC=mc-{ID}-test in the same command).
+- Do not change other addon/*_bp and data*/ folders. Do not use git, pkill, sudo.
+- Test only on the test server through tools/worldkit/testserver.sh (port {PORT}) and the bot tools/worldkit/bot.sh.
+- Run long commands (testserver.sh start waits up to 15 minutes, verify.sh up to 25 minutes) in the foreground with a long timeout (timeout 2400 seconds on the bash call), not in the background.
+
+lint compares the world with the plan by meaning (the `plan ...` lines: the places and their ids, the characters, the steps and flags in order, finds near their places, targets out of reach on foot and a bow for everyone BEFORE the targets step, fights and monsters, the riddle, the twist, the side quest, the finale){SHEETLINT} and the playthrough script: every walk/tpto/stand leads to a spot a player can walk to from the camp. In the script every move takes walking time (as for a player), and arrow counts only if the bot stands 8+ blocks from the target.
+
+Check and done criterion: one command makes all the checks in order — lint (the «under 40 minutes» error is allowed), geocheck, a fresh test server, the bot, selftest, your playthrough script tools/{ID}-playthrough.sh, reset and selftest again:
+  tools/worldkit/verify.sh {ID} {PFX}
+Its last line is VERIFY PASS or VERIFY FAIL: <stage> - <what to fix>. After a FAIL the test server stays up: if you changed only story.js, mechanics.js or the playthrough script, run the quick check on the same server (1–5 minutes):
+  tools/worldkit/verify.sh {ID} {PFX} --quick
+(after changing map.js or structures.js — again without --quick). Check as early as you can: as soon as all four files are written and lint is clean. The task is done ONLY when verify.sh prints VERIFY PASS. Run it after every notable fix; on a FAIL, fix the cause and run it again. Write the playthrough script early (after story.js), with expect after every step and expect done at the end.
+
+When you finish:
+- the world must be ready to start (the pack addon/{ID}_bp, the service {ID} in docker-compose.yml), but do not switch the live server;
+- the playthrough by the bot is tools/{ID}-playthrough.sh (on play.sh, with expect after every step);
+- stop the bot and remove the test server (tools/worldkit/bot.sh stop, tools/worldkit/testserver.sh clean {ID});
+- return a report in English: what of the scenario sheet is done as in the sheet, what is changed and why; which files are changed; how you checked (which commands and what they showed); known problems and what you did not finish.
+
+PLAN (PLAN.json):
+{PLAN}
+
+SCENARIO SHEET:
+{SHEET}
