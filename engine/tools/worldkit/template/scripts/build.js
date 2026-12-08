@@ -76,7 +76,7 @@ export function post(x, y, z, fence = "oak_fence", h = 2) {
   box(x, y, z, x, y + h - 1, z, mc(fence));
   at(x, y + h, z, lantern());
 }
-/** A log pillar: P("oak_log", { pillar_axis: "y" }). */
+/** A log pillar: P("oak_log", { pillar_axis: "y" }). Only blocks that have pillar_axis: logs, stems, wood, quartz_pillar, purpur_pillar, basalt, bone_block, hay_block - not gold_block, bricks or quartz_block (lint fails them). */
 export const log_ = (id, axis = "y") => P(id, { pillar_axis: axis });
 
 // ── Buildings ───────────────────────────────────────────────────────────────

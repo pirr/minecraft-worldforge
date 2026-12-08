@@ -30,7 +30,7 @@ use a `flag` step + MARKERS + a TICK that counts `state().got` (recipe: `node to
 - `lantern(hanging = false)`
 - `campfire(lit = true, soul = false)`
 - `post(x, y, z, fence = "oak_fence", h = 2)` - A fence post h blocks high with a lantern on top.
-- `log_(id, axis = "y")` - A log pillar: P("oak_log", { pillar_axis: "y" }).
+- `log_(id, axis = "y")` - A log pillar: P("oak_log", { pillar_axis: "y" }). Only blocks that have pillar_axis: logs, stems, wood, quartz_pillar, purpur_pillar, basalt, bone_block, hay_block - not gold_block, bricks or quartz_block (lint fails them).
 - `tent(x, y, z, wool, len = 4)` - A-frame tent along x, front open, 5 wide, `len` long, from (x, y, z).
 - `camp(id, look = "meadow")` - A camp in a site (r >= 10): a campfire in the middle, three tents, benches, lantern posts. look: "meadow" | "forest" | "swamp" | "snow" | "desert" | "ash". The camp spot players respawn at is site(id, 0, 4) (story.js CAMPS).
 - `cottage(cx, y, cz, door = "s", roof = "spruce_planks", wall = "oak_planks")` - A 7x7 cottage centred on (cx, cz), floor at y (use siteY). door: "n" | "s" | "e" | "w" (n = -z). roof: a planks block. Inside: 5x5, 4 high, a lantern.
