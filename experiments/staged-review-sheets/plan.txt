@@ -3,10 +3,12 @@
 #   sadko  1207-2359 BUILDS (structures: a barrier players walk around, 3 attempts)
 #   khavro 1208-0108 BUILDS (a talk answer set the key-search flag; lint rule added after)
 #   bremen 1208-0202 BUILDS (the playthrough check failed stepping stones; fixed after)
+#   khavro 1208-0648 BUILDS (structures: a gate across the land players walk around; crossWall added after)
+#   bremen 1208-0736 stopped at structures attempt 3 for crossWall (same gate problem)
 #   sadko  1208-0332 BUILDS (structures: 3 attempts read the checks' sources / wrote probe scripts, context cap; guard + terrain.mjs after)
 # then this list:
 WF_BUILDER=staged
 WF_REVIEW=1
-examples/sheets/khavroshechka.txt khavro Khavro khv
 examples/sheets/bremen.txt        bremen Bremen brm
 examples/sheets/sadko.txt         sadko  Sadko  sdk
+examples/sheets/khavroshechka.txt khavro Khavro khv
