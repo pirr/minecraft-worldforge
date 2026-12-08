@@ -1072,7 +1072,10 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
         chains.push(chain);
       }
       const near = (c) => Math.min(...c.map(([x, z]) => Math.hypot(x - s.at[0], z - s.at[1])));
-      const stones = chains.filter((c) => c.length >= 3).sort((a, b) => b.length - a.length || near(a) - near(b))[0];
+      // the course over water first, then the one nearest to at, then the longest (2026-12-08 khavro split: three real stones over
+      // the river at the step's place lost to a longer row of built posts at another place 23 blocks away, which then "cost nothing")
+      const wetBy = (c) => c.some(([x, z]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => g.at(x + dx, z + dz)?.wet)) ? 1 : 0;
+      const stones = chains.filter((c) => c.length >= 3).sort((a, b) => wetBy(b) - wetBy(a) || Math.round(near(a) / 5) - Math.round(near(b) / 5) || b.length - a.length)[0];
       if (!stones) return W(`${w}: found no row of 3+ stepping stones over water or a pit within 30 blocks of at ${s.at.join(" ")} - stones flush with the ground are a path, not parkour; M11 needs 8-15 jumps over water or a pit 2+ deep (03 M11)`);
       const xs = stones.map((p) => p[0]), zs = stones.map((p) => p[1]);
       const ax = Math.max(...xs) - Math.min(...xs) >= Math.max(...zs) - Math.min(...zs) ? 0 : 1;
