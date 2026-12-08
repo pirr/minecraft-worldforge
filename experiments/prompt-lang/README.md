@@ -14,8 +14,8 @@ misread instructions: more PASS, fewer attempts per stage, shorter builds.
 builder and every stage get English prompts, PLAN-SCHEMA.md is English, reports are English. `ru` is unchanged
 (the staged prompts render byte for byte as before).
 
-**Setup:** single builder, no review (the best setting in STATUS.md), 3 sheets × 2 × {ru, en} = 12 builds,
-alternating ru/en. About 12–20 hours with the local 35B model. To halve it, run only the first 6 lines.
+**Setup:** single builder, no review (the best setting in STATUS.md), 3 sheets × {ru, en} = 6 builds (cut from 12 on 2026-12-08: one of each is enough for a first answer),
+alternating ru/en. About 6–10 hours with the local 35B model.
 
 **Expect:** en ≥ ru in PASS; if en is not better, keep ru (the default) and drop this switch.
 

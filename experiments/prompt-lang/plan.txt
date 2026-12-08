@@ -1,5 +1,5 @@
 # the agents' instructions in Russian (ru, as before) vs English (en); texts for players Russian in both.
-# Same code, same model, single builder, no review; ru and en alternate so a drift of the machine hits both.
+# Same code, same model, single builder, no review; ru and en alternate (each sheet once in each: 6 builds, cut from 12 on 2026-12-08) so a drift of the machine hits both.
 WF_BUILDER=single
 WF_REVIEW=0
 examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=ru
@@ -8,9 +8,3 @@ examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=ru
 examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=en
 examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=ru
 examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=en
-examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=en
-examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=ru
-examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=en
-examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=ru
-examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=en
-examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=ru
