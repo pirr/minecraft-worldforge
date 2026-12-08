@@ -1,0 +1,37 @@
+# nativetest — vanilla mechanics tried by a simulated player in Adventure mode
+
+Before a vanilla block or item goes into a mechanic (03-mechanics.md), check here that an
+**Adventure** player can really use it: worldforge worlds run in Adventure, where most block
+interactions are refused. A simulated player (`@minecraft/server-gametest`, Beta APIs) does what a
+player does: walks, sneaks, uses an item on a block, rides, jumps.
+
+```bash
+tools/worldkit/nativetest/nativetest.sh start              # own container mc-nativetest, port 19842
+tools/worldkit/nativetest/nativetest.sh run all            # or: run vault sculk  /  run brush@creative
+tools/worldkit/nativetest/nativetest.sh reload             # after editing nativetest_bp/scripts/main.js
+tools/worldkit/nativetest/nativetest.sh stop
+```
+`<test>@creative` runs a test as a Creative player: a control that tells "Adventure refuses it"
+from "the simulation can't do it".
+
+## Results (BDS 1.26.63, 2026-12-08)
+
+| Test | Adventure player | Readable signal for a mechanic |
+|---|---|---|
+| vault + trial_key | **works**: key taken, `vault_state` unlocking > ejecting > inactive, loot thrown out | `vault_state` = ejecting |
+| sculk_sensor | **works**: walking sets it off (phase 0>1>2), **sneaking does not** | `sculk_sensor_phase` = 1 |
+| wind_charge | **works**: thrown at the feet, the player rises ~4.7 blocks | player y |
+| slime floor | **works**: a fall of 8 bounces back up 5.5, no damage | - |
+| bubble column (soul sand under water) | **works**: lifts the player 9 blocks to the top | player y |
+| powder_snow | **works**: sinks 2 blocks without boots; **with leather boots walks over** | player y |
+| ender_pearl | **works**: thrown, the player lands where it hits | player position |
+| minecart on powered rails | **works**: interact = get in, rides along | riding component |
+| bell | **works**: interact rings it | `toggle_bit` |
+| chiseled_bookshelf | **works**: a book goes in | `books_stored` (bit per slot) |
+| copper_bulb + button | **works**: each press toggles, it stays lit without power | `lit` |
+| decorated_pot | **not by hand** (Adventure); **an arrow breaks it** and it drops sherds/bricks | block becomes air |
+| brush on suspicious_sand | **refused** in Adventure, even with `can_destroy`; Creative brushes | - (script it) |
+| lodestone + compass | no change, also in Creative: simulation limit, unknown | - |
+| scaffolding climb | no climb, also in Creative: simulation limit, unknown | - |
+| item frame | item goes in; the turn is not seen (no comparator signal, no script event) | unknown |
+| tripwire | not seen tripping (state read may be wrong) | unknown |

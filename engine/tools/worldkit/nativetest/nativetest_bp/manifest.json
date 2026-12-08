@@ -1,0 +1,9 @@
+{
+  "format_version": 2,
+  "header": { "name": "nativetest", "description": "worldkit: vanilla mechanics with simulated players", "uuid": "6f0c2a8e-4b1d-4e7a-9c3f-1a2b3c4d5e01", "version": [1, 0, 0], "min_engine_version": [1, 21, 0] },
+  "modules": [{ "type": "script", "language": "javascript", "uuid": "6f0c2a8e-4b1d-4e7a-9c3f-1a2b3c4d5e02", "version": [1, 0, 0], "entry": "scripts/main.js" }],
+  "dependencies": [
+    { "module_name": "@minecraft/server", "version": "2.12.0-beta" },
+    { "module_name": "@minecraft/server-gametest", "version": "1.0.0-beta" }
+  ]
+}
