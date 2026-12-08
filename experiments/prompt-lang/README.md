@@ -20,3 +20,10 @@ alternating ru/en. About 6–10 hours with the local 35B model.
 **Expect:** en ≥ ru in PASS; if en is not better, keep ru (the default) and drop this switch.
 
 **Result:** (fill in: `./wf results --exp prompt-lang`, the `prompts` column splits the arms)
+
+**Stopped after 3 builds (2026-12-08):** terem ru PASS (104 min, 159 turns), terem en PASS (56 min, 74 turns), sadko ru (ran its
+90 minutes on the old fixed 40-minute playing-time rule, fixed in 026155d after this run's code). terem is no test of the
+question (16 of 21 single builds of it passed before, 11-94 minutes), and one build per language tells nothing. The queue gave
+way to `wordless`, the first test of the staged builder with the fixes of 2026-12-08. Repeat on the current code, with
+sadko and khavroshechka, 2-3 builds per language.
+
