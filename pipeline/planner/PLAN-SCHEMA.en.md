@@ -31,7 +31,7 @@ Water (a pond, a stream, a lake) is a separate object `water`.
   },
   "water": [ { "id": "<id>", "kind": "<pond|river|lake>", "x": 0, "z": 0, "r": 0 } ],   // or []
   "npcs": {                       // 2+ characters
-    "<id>": { "name": "<name, ru>", "site": "<site id>", "dx": 0, "dz": 0, "character": "<personality in 5–10 words>",
+    "<id>": { "name": "<name, ru>", "site": "<site id>", "dx": 0, "dz": 0, "mob": "<who it is in the game: cat, wolf, donkey, chicken, villager_v2, iron_golem... npc only for a person no mob fits>", "character": "<personality in 5–10 words>",
               "greets": "<their first line, ru>", "role": "<what they give/ask>" }
   },
   "steps": [                      // the main steps in order (as in the sheet); each has its own flag

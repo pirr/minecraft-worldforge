@@ -52,6 +52,8 @@ export function checkPlan(pack, root, ctx, { fail, warn, ok }, helpers) {
     const npc = story.NPCS?.[k];
     if (!npc) { F(`npc ${k}`, `story.js NPCS has no "${k}" (${p.name}) - keep the plan's NPC ids`); continue; }
     if (p.name && !low(npc.name).includes(low(p.name).split(/[\s-]/)[0])) warn(`plan npc ${k}: name "${npc.name}", the plan says "${p.name}"`);
+    const want = String(p.mob ?? "npc").replace(/^minecraft:/, ""), got = String(npc.type ?? "npc").replace(/^minecraft:/, "");
+    if (want !== got) F(`npc ${k}`, `story.js NPCS.${k}.type is "${got}", the plan makes ${p.name} a "${want}" - set type: "${want}"`);
     const s = PS[p.site];
     if (s && npc.pos && dxz([npc.pos.x, npc.pos.z], [s.x, s.z]) > s.r + 3) F(`npc ${k}`, `stands at ${Math.round(npc.pos.x)} ${Math.round(npc.pos.z)}, outside its plan site ${p.site} (x ${s.x} z ${s.z} r ${s.r})`);
   }

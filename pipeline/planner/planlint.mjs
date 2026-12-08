@@ -28,6 +28,9 @@ const FAMILY = { M1: "EXPLORE", M2: "COOP", M3: "FIGHT", M4: "FIGHT", M5: "PUZZL
 const MOBS = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "spider", "cave_spider", "witch", "slime", "zombie_villager",
   "bogged", "breeze", "pillager", "magma_cube", "silverfish"]);   // 2026-12-08: the last five added - worlds had only zombies, skeletons, spiders and a witch
 // the monsters every world had (2026-12-08 bremen: "мобы опять одни и те же") - a plan needs others too (07 "Variety")
+// who a character is in the game (plan npcs.<id>.mob): vanilla mobs that stand still and never hit back when hit
+// (nativetest npcmob_*, 2026-12-08; bee and wandering_trader hurt the player, hostile mobs are not characters)
+const NPC_MOBS = new Set(["npc", "villager_v2", "cat", "ocelot", "fox", "wolf", "parrot", "chicken", "cow", "mooshroom", "pig", "sheep", "rabbit", "donkey", "horse", "goat", "llama", "panda", "polar_bear", "frog", "turtle", "axolotl", "allay", "iron_golem", "snow_golem", "armadillo", "camel", "sniffer"]);
 const USUAL = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "spider", "cave_spider", "witch"]);   // 30 plans to 2026-12-08 used only these and slime
 const BAD_MOBS = /vindicator|ravager|evoker|warden|wither|piglin|creeper|enderman|phantom|blaze|ghast|hoglin|zoglin|vex|guardian/;
 const ID = /^[a-z][a-z0-9_]{0,23}$/;
@@ -83,6 +86,9 @@ for (const [k, n] of Object.entries(N)) {
   if (!str(n.name)) fail(`npc ${k}: name`);
   if (siteOk(n.site, `npc ${k}`) && (!num(n.dx) || !num(n.dz) || Math.hypot(n.dx, n.dz) > S[n.site].r)) fail(`npc ${k}: dx, dz must be numbers inside its site (r ${S[n.site].r})`);
   if (!str(n.character, 8)) fail(`npc ${k}: character - 5-10 words`);
+  const mob = String(n.mob ?? "").replace(/^minecraft:/, "");
+  if (!mob) fail(`npc ${k}: mob - who ${n.name ?? k} is in the game: a cat for a cat, a wolf for a dog, a villager_v2 for a peasant, "npc" only for a person no mob fits (${[...NPC_MOBS].join(", ")})`);
+  else if (!NPC_MOBS.has(mob)) fail(`npc ${k}: mob "${mob}" - one of ${[...NPC_MOBS].join(", ")} (they stand still and never hit back)`);
   if (!str(n.greets, 10)) fail(`npc ${k}: greets - the first line they say`);
 }
 const names = new Set([...Object.values(N).map((n) => low(n.name)), ...Object.values(N).flatMap((n) => words(n.name).filter((w) => w.length >= 4)), low(W.title), ...words(W.title).filter((w) => w.length >= 4)]);
@@ -159,6 +165,11 @@ for (const r of RD) {
 }
 
 // ── steps ──
+// characters look like who they are, not all the same "npc" (2026-12-08 bremen: the donkey, the dog, the cat and the
+// rooster were four identical people)
+{ const ms = Object.values(N).map((n) => String(n.mob ?? "").replace(/^minecraft:/, ""));
+  if (ms.length >= 2 && ms.every((m) => m === "npc")) warn(`all ${ms.length} characters are "npc" (the same person) - give the ones the story makes animals, villagers or golems their mob`); }
+
 // variety of monsters: not the same zombies and skeletons in every world (07 "Variety")
 {
   const all = Object.values(F).flatMap((f) => [...(Array.isArray(f.waves) ? f.waves.flat() : []), ...(f.boss ? [f.boss] : [])])

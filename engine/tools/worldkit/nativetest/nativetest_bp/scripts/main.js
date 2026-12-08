@@ -34,6 +34,53 @@ const bye = (p) => { try { p.disconnect(); } catch {} };
 
 const T = {};
 
+// story characters as vanilla mobs (2026-12-08: every NPC was the same minecraft:npc): each candidate is spawned the way
+// campaign.js makes an NPC (resistance 255 = no damage, slowness 255 = stays put); a simulated player hits it, then
+// interacts with it. Reported: did the hit and the interact reach scripts, did it move, did it fight back (player hurt).
+const NPC_TYPES = ["npc", "villager_v2", "wandering_trader", "cat", "fox", "wolf", "parrot", "chicken", "cow", "pig", "sheep", "rabbit",
+  "donkey", "horse", "goat", "llama", "panda", "polar_bear", "frog", "turtle", "axolotl", "allay", "iron_golem", "snow_golem",
+  "armadillo", "camel", "bee", "ocelot", "mooshroom", "sniffer"];
+const npcSeen = { hit: new Set(), use: new Set() };
+world.afterEvents.entityHitEntity.subscribe(({ damagingEntity, hitEntity }) => { if (damagingEntity?.typeId === "minecraft:player" && hitEntity?.hasTag?.("nt_npc")) npcSeen.hit.add(hitEntity.id); });
+world.beforeEvents.playerInteractWithEntity.subscribe((ev) => { if (ev.target?.hasTag?.("nt_npc")) { npcSeen.use.add(ev.target.id); ev.cancel = true; } });
+// a world's mob character (NT_PACK=<world _bp> start; scriptevent nt:run worldnpc): a simulated player walks up to
+// x,z of NT_AT (default the bremen cat), sees which characters spawned, hits the nearest twice - is it back on its spot?
+T.worldnpc = async () => {
+  const [ax, az] = (globalThis.NT_AT ?? [97, 4]);
+  const p = gt.spawnSimulatedPlayer({ dimension: dim(), x: ax + 3.5, y: 0, z: az + 0.5 }, "SimTalk", GameMode.Adventure);
+  await sleep(20);
+  p.teleport({ x: ax + 3.5, y: dim().getTopmostBlock({ x: ax + 3, z: az })?.location.y + 1 ?? 0, z: az + 0.5 });
+  await sleep(100);
+  const npcs = dim().getEntities({ location: p.location, maxDistance: 40 }).filter((e) => e.getTags().some((t) => /_npc_/.test(t)));
+  say("worldnpc", `characters near: ${npcs.map((e) => `${e.nameTag.replace(/§./g, "")}=${e.typeId.replace("minecraft:", "")}`).join(", ") || "none"}`);
+  const e = npcs.sort((a, b) => Math.hypot(a.location.x - p.location.x, a.location.z - p.location.z) - Math.hypot(b.location.x - p.location.x, b.location.z - p.location.z))[0];
+  if (!e) return bye(p);
+  const at = { ...e.location }, h0 = p.getComponent("health").currentValue;
+  p.teleport({ x: at.x + 1.5, y: at.y, z: at.z + 0.5 }); await sleep(10);
+  p.lookAtEntity(e);
+  p.attackEntity(e); await sleep(1);
+  const flew = Math.hypot(e.location.x - at.x, e.location.z - at.z).toFixed(1);
+  await sleep(10); p.attackEntity(e); await sleep(40);
+  say("worldnpc", `hit ${e.nameTag.replace(/§./g, "")}: right after ${flew} blocks off, 2 s later ${Math.hypot(e.location.x - at.x, e.location.z - at.z).toFixed(1)} off, its hp ${e.getComponent("health")?.currentValue}, player hp ${h0} -> ${p.getComponent("health").currentValue}`);
+  bye(p);
+};
+for (const t of NPC_TYPES) T["npcmob_" + t] = async () => {
+  const { x, z } = await corner();
+  const e = dim().spawnEntity("minecraft:" + t, { x: x + 2.5, y: -60, z: z + 0.5 }, { initialPersistence: true });
+  e.addTag("nt_npc"); e.nameTag = "Герой";
+  for (const [ef, amp] of [["resistance", 255], ["slowness", 255], ["weakness", 255]]) e.addEffect(ef, 20000000, { amplifier: amp, showParticles: false });
+  const p = await sim(x, z, "SimNpc" + slot);
+  const h0 = p.getComponent("health").currentValue, at = { ...e.location };
+  p.lookAtEntity(e);
+  for (let i = 0; i < 3; i++) { p.attackEntity(e); await sleep(10); }
+  p.interactWithEntity(e); await sleep(10);
+  await sleep(80);
+  const moved = e.isValid ? Math.hypot(e.location.x - at.x, e.location.z - at.z).toFixed(1) : "gone";
+  const hp = e.isValid ? e.getComponent("health")?.currentValue : "gone";
+  say("npcmob_" + t, `hit ${npcSeen.hit.has(e.id) ? "yes" : "NO"}, interact ${npcSeen.use.has(e.id) ? "yes" : "NO"}, moved ${moved}, its hp ${hp}, player hp ${h0} -> ${p.getComponent("health").currentValue}`);
+  bye(p); try { e.remove(); } catch {}
+};
+
 // archaeology: hold use with a brush on suspicious sand until it turns into sand and drops its find
 T.brush = async () => {
   const { x, z } = await corner();

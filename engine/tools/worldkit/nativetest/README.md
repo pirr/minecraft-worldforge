@@ -35,6 +35,9 @@ from "the simulation can't do it".
 | scaffolding climb | no climb, also in Creative: simulation limit, unknown | - |
 | item frame | item goes in; the turn is not seen (no comparator signal, no script event) | unknown |
 | tripwire | not seen tripping (state read may be wrong) | unknown |
+| mobs as story characters (`npcmob_<type>`, 2026-12-08) | 30 types with resistance/weakness/slowness 255, hit 3x: no damage, none hit back except bee (stings) and wandering_trader (its llamas spit); a hit reaches `entityHitEntity`; knockback ~7 blocks (npc and iron_golem 0) | yes: NPCS `type` (05), engine puts it back |
+| simulated `interactWithEntity` | does not fire `beforeEvents.playerInteractWithEntity` for any of them, also `npc` (simulation limit, unknown) | talk by hitting |
+| a world's characters (`worldnpc`, NT_PACK) | bremen copy with donkey, wolf, cat, chicken: all four spawned as their mob, hit one - stayed (0.1 block), unhurt, player unhurt | yes |
 
 ## The engine on a built world
 

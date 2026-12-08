@@ -12,7 +12,7 @@ victory (09).
 | `JOURNAL` | the journal item (opens the journal menu): `{ id: "compass", name, lore }` |
 | `KIT` | starting gear: `{ armor: [["Head", "leather_helmet"], ...], items: [spec, ...] }` |
 | `REWARDS` | `{ key: { armor: [[slot, id]], items: [spec] } }`; a step's `reward: "key"` gives it to everyone; `win` is given at the victory |
-| `NPCS` | `{ id: { name, pos, yaw } }`; `pos: site("<site>", dx, dz)`; yaw 0 = facing south (+z) |
+| `NPCS` | `{ id: { name, pos, yaw, type } }`; `pos: site("<site>", dx, dz)`; yaw 0 = facing south (+z); `type`: who the character is - the plan's `mob` (below) |
 | `CAMPS` | one per land, in land order: `{ land, name, pos: site("<camp site>", 0, 4), r: 9 }` |
 | `FIGHTS` | fights by id (07) |
 | `CHAPTERS` | `[{ land, title, twist, steps: [step, ...] }]`, one chapter per land, in order; `twist`: what changes in the middle of the region and which step does it (lint requires it) |
@@ -116,3 +116,19 @@ and `button`); then `"<chapter>.*"`, then `"*"`.
 - A player who joins late gets the kit and every reward so far and is sent to the furthest camp.
 - **Reset** (journal → "Начать заново", or `dbg reset`): every barrier, marker and fixture back to
   its start, fights and monsters removed, state cleared, everyone back to the first camp.
+
+## Characters look like who they are (NPCS `type`)
+
+Up to 2026-12-08 every character was the same `minecraft:npc` person: in Bremen the donkey, the dog, the cat and the
+rooster were four identical people. Give each character the mob the story makes it (`type`, from the plan's `mob`):
+a cat `cat`, a dog `wolf`, a rooster `chicken`, a donkey `donkey`, a fox `fox`, an old owl `parrot`, a peasant or a
+smith `villager_v2`, a giant or a guard of stone `iron_golem`, a snowman `snow_golem`, a frog-princess `frog`.
+`npc` (a person) only when no mob fits.
+
+Allowed: npc, villager_v2, cat, ocelot, fox, wolf, parrot, chicken, cow, mooshroom, pig, sheep, rabbit, donkey, horse,
+goat, llama, panda, polar_bear, frog, turtle, axolotl, allay, iron_golem, snow_golem, armadillo, camel, sniffer - each
+was hit by a simulated player and stood still, took no damage and did not hit back (nativetest `npcmob_*`). Not: bee
+and wandering_trader (they hurt the player), hostile mobs. The engine keeps a mob character in place and unhurt;
+players talk to it by **hitting** it (a mob has no dialogue button) - say so in the step text the first time
+("ударь Кота, чтобы поговорить"). lint checks the type; plancheck checks it is the plan's `mob`.
+

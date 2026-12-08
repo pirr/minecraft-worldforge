@@ -33,7 +33,7 @@ export const REWARDS = {
 // pos: where they stand (site(id, dx, dz) = dx/dz blocks from the site centre); yaw 0 = facing south.
 export const NPCS = {
   guide: { name: "§6Проводник (образец)", pos: site("camp0", 3, 4), yaw: 0 },
-  owl: { name: "§2Старая Сова (образец)", pos: site("camp1", 3, 4), yaw: 0 },
+  owl: { name: "§2Старая Сова (образец)", pos: site("camp1", 3, 4), yaw: 0, type: "parrot" }, // who the character is (05)
 };
 // One camp per land, in land order: respawn point, healing, weapons handed back. r: its radius.
 export const CAMPS = [

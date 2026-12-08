@@ -331,6 +331,8 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   for (const [id, n] of Object.entries(NPCS)) {
     if (!n?.pos || !n.name) E(`story.js NPCS.${id}: needs name and pos (pos: site("<site>", dx, dz))`);
     else if (!inLand(n.pos.x, n.pos.z)) E(`story.js NPCS.${id}: pos ${Math.round(n.pos.x)} ${Math.round(n.pos.z)} is not inside a land`);
+    const NPC_MOBS = ["npc", "villager_v2", "cat", "ocelot", "fox", "wolf", "parrot", "chicken", "cow", "mooshroom", "pig", "sheep", "rabbit", "donkey", "horse", "goat", "llama", "panda", "polar_bear", "frog", "turtle", "axolotl", "allay", "iron_golem", "snow_golem", "armadillo", "camel", "sniffer"];
+    if (n?.type && !NPC_MOBS.includes(String(n.type).replace(/^minecraft:/, ""))) E(`story.js NPCS.${id}.type "${n.type}": a character is one of ${NPC_MOBS.join(", ")} (they stand still and never hit back - 05)`);
   }
   L.forEach((l, i) => {
     const c = CAMPS[i];

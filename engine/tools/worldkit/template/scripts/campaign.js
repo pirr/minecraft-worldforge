@@ -408,18 +408,29 @@ function ensureNpcs() {
   for (const [id, n] of Object.entries(NPCS)) {
     try {
       if (!d.isChunkLoaded(n.pos)) continue;
-      const found = d.getEntities({ tags: [`tpl_npc_${id}`] });
+      // n.type: who the character is (a cat, a wolf, a villager...; default the plain "npc" person). A mob gets no damage,
+      // no hitting back and no walking off (resistance/weakness/slowness 255); a hit knocks it ~7 blocks - homeNpc() and
+      // this loop put it back. Players talk to a mob by hitting or using it (main.js); only "npc" has the dialogue button.
+      const type = mcId(n.type ?? "npc");
+      let found = d.getEntities({ tags: [`tpl_npc_${id}`] });
+      for (const old of found.filter((e) => e.typeId !== type)) old.remove(); // the plan changed who it is
+      found = found.filter((e) => e.typeId === type && e.isValid);
       if (found.length === 0) {
-        const e = d.spawnEntity("minecraft:npc", n.pos, { initialPersistence: true, initialRotation: n.yaw ?? 0 });
+        const e = d.spawnEntity(type, n.pos, { initialPersistence: true, initialRotation: n.yaw ?? 0 });
         e.nameTag = n.name;
         e.addTag("tpl_npc");
         e.addTag(`tpl_npc_${id}`);
-        system.runTimeout(() => {
-          try {
-            e.runCommand("dialogue change @s tpl_npc");
-            e.addTag("tpl_scene");
-          } catch {}
-        }, 5);
+        if (type === "minecraft:npc")
+          system.runTimeout(() => {
+            try {
+              e.runCommand("dialogue change @s tpl_npc");
+              e.addTag("tpl_scene");
+            } catch {}
+          }, 5);
+        else {
+          for (const ef of ["resistance", "weakness", "slowness"]) e.addEffect(ef, 20000000, { amplifier: 255, showParticles: false });
+          e.addTag("tpl_scene");
+        }
         continue;
       }
       for (const extra of found.slice(1)) extra.remove();
@@ -433,6 +444,13 @@ function ensureNpcs() {
       }
     } catch {}
   }
+}
+
+/** Put an NPC back on its spot at once (a hit knocks a mob character away). */
+export function homeNpc(id) {
+  const n = NPCS[id];
+  if (!n) return;
+  for (const e of ow().getEntities({ tags: [`tpl_npc_${id}`] })) try { e.teleport(n.pos, { rotation: { x: 0, y: n.yaw ?? 0 } }); } catch {}
 }
 
 // ── Where things are (locator marks and the HUD) ────────────────────────────

@@ -39,7 +39,9 @@ world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
 });
 world.afterEvents.entityHitEntity.subscribe(({ damagingEntity, hitEntity }) => {
   if (!ready || damagingEntity?.typeId !== "minecraft:player" || !hitEntity?.isValid || !hitEntity.hasTag("tpl_npc")) return;
-  openNpc(damagingEntity, npcIdOf(hitEntity));
+  const id = npcIdOf(hitEntity);
+  openNpc(damagingEntity, id);
+  system.runTimeout(() => C.homeNpc(id), 2); // a mob character flies ~7 blocks from a hit
 });
 
 system.afterEvents.scriptEventReceive.subscribe((ev) => {
