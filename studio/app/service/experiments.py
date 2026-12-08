@@ -33,7 +33,7 @@ class ExperimentsService:
         st = self.ctx.infra.units.state(QUEUE_JOB)
         script, name = _script_and_name(st.description if st else "")
         if not st or not name:
-            return Experiment(next=nxt) if nxt else None
+            return Experiment(next=nxt, next_info=[self._about("", n) for n in nxt]) if nxt else None
         builds = [ExperimentBuild(**b.__dict__) for b in self._plan(script, name, st.since)]
         runs = self._runs(name, st.since)
         for i, b in enumerate(builds):
@@ -42,7 +42,14 @@ class ExperimentsService:
                 b.state = "done" if b.verdict else ("running" if st.running else "not run")
             else:
                 b.state = "waiting" if st.running else "not run"
-        return Experiment(name, st.running, st.since, builds, [n for n in nxt if n != name or not st.running])
+        waiting = [n for n in nxt if n != name or not st.running]
+        return Experiment(name, st.running, st.since, builds, waiting, [self._about(script, n) for n in waiting])
+
+    def _about(self, script: str, name: str) -> dict:
+        """A waiting experiment in one line: how many builds, which sheets (from its plan, by the same queue.sh)."""
+        bs = self._plan(script or os.path.join(self.ctx.settings.bench, "queue.sh"), name, "next")
+        sheets = list(dict.fromkeys(b.sheet.removesuffix(".txt") for b in bs))
+        return {"name": name, "builds": len(bs), "sheets": sheets}
 
     # ── parts ──
     def _waiting(self) -> list[str]:
@@ -66,7 +73,9 @@ class ExperimentsService:
                 if m:
                     out.append(ExperimentBuild(int(m.group(1)), os.path.basename(m.group(2)), m.group(3),
                                                " ".join(w for w in m.group(4).split() if not w.startswith("WF_REPEAT="))))
-            self._plans = {key: out}
+            if len(self._plans) > 20:
+                self._plans.clear()
+            self._plans[key] = out
         return self._plans[key]
 
     def _runs(self, name: str, since: Optional[float]) -> list[tuple[str, str]]:

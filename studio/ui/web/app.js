@@ -336,15 +336,24 @@ async function pageBuild(sheet) {
 const EXP_STATE_RU = { waiting: "ждёт", running: "идёт", done: "готово", "not run": "не запускалась" };
 function experimentCard(e) {
   if (!e) return "";
-  const rows = (e.builds || []).map((b) => `<tr><td>${b.n}</td><td class="mono">${esc(b.sheet)}</td>
+  const bs = e.builds || [];
+  // settings every build shares go to the header; the table shows only what differs between the builds
+  const kv = (b) => Object.fromEntries((b.settings || "").split(/\s+/).filter(Boolean).map((w) => w.split("=")));
+  const all = bs.map(kv), keys = [...new Set(all.flatMap(Object.keys))];
+  const differ = keys.filter((k) => new Set(all.map((x) => x[k] ?? "")).size > 1);
+  const common = keys.filter((k) => !differ.includes(k)).map((k) => `${k}=${all[0][k] ?? ""}`).join(" ");
+  const rows = bs.map((b, i) => `<tr><td>${b.n}</td><td>${esc((b.sheet || "").replace(/\.txt$/, ""))}</td>
+    <td class="mono">${esc(differ.map((k) => all[i][k] ?? "").join(" "))}</td>
     <td><span class="badge ${b.state === "done" ? esc(b.verdict) : b.state === "running" ? "running" : ""}">${b.state === "done" ? esc(b.verdict) : EXP_STATE_RU[b.state] || esc(b.state)}</span></td>
-    <td>${b.run_dir ? `<a class="mono" href="#/world/${encodeURIComponent(b.run_dir)}">${esc(b.run_dir)}</a>` : ""}</td>
-    <td class="muted mono">${esc(b.settings)}</td></tr>`).join("");
-  const done = (e.builds || []).filter((b) => b.state === "done").length;
-  return `<div class="card"><h2>Очередь эксперимента</h2>
-    ${e.name ? `<p><b>${esc(e.name)}</b> — ${e.running ? "идёт" : "закончен"}, готово ${done} из ${(e.builds || []).length}${e.since ? `, начат ${fmtTime(e.since)}` : ""}</p>
-      <table><tr><th>№</th><th>Лист</th><th>Состояние</th><th>Мир</th><th>Настройки</th></tr>${rows}</table>` : ""}
-    ${e.next && e.next.length ? `<h3>Ждут после него</h3><ol>${e.next.map((n) => `<li class="mono">${esc(n)}</li>`).join("")}</ol>` : ""}
+    <td>${b.run_dir ? `<a class="mono" href="#/world/${encodeURIComponent(b.run_dir)}">${esc(b.run_dir)}</a>` : ""}</td></tr>`).join("");
+  const done = bs.filter((b) => b.state === "done").length;
+  const next = (e.next_info && e.next_info.length ? e.next_info : (e.next || []).map((n) => ({ name: n })))
+    .map((x) => `<li><b>${esc(x.name)}</b>${x.builds ? ` — ${x.builds} сборок: ${esc((x.sheets || []).join(", "))}` : ""}</li>`).join("");
+  return `<div class="card"><h2>Очередь экспериментов</h2>
+    ${e.name ? `<h3>${e.running ? "Сейчас" : "Последний"}: эксперимент ${esc(e.name)} — ${bs.length} сборок, готово ${done}</h3>
+      <p class="muted">Каждая строка — один мир, в порядке постройки${e.since ? `; начат ${fmtTime(e.since)}` : ""}.${common ? ` Общие настройки: <span class="mono">${esc(common)}</span>` : ""}</p>
+      <table><tr><th>№</th><th>Лист</th><th>${esc(differ.join(", ") || "Настройки")}</th><th>Состояние</th><th>Мир</th></tr>${rows}</table>` : ""}
+    ${next ? `<h3>Следующие эксперименты</h3><p class="muted">Начнутся по очереди, когда закончатся все сборки текущего.</p><ol>${next}</ol>` : ""}
     <div class="hint">Эксперименты запускаются из терминала (./wf queue); мастерская их показывает, но не останавливает.</div></div>`;
 }
 

@@ -309,6 +309,7 @@ class Experiment:
     since: Optional[float] = None
     builds: list[ExperimentBuild] = field(default_factory=list)
     next: list[str] = field(default_factory=list)
+    next_info: list[dict] = field(default_factory=list)   # per waiting experiment: {name, builds, sheets}
 
 
 def to_dict(obj: Any) -> Any:
