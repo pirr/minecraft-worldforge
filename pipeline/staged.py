@@ -873,6 +873,22 @@ def notes(label, name):
     if not its: return ""
     return T("\n\nЗАМЕЧАНИЯ РЕЦЕНЗЕНТА к готовому миру (мир уже проходится ботом; исправь эти места, не ломая остальное):\n",
              "\n\nTHE REVIEWER'S NOTES on the finished world (the bot already plays it; fix these spots without breaking the rest):\n") + "\n".join(f"- [{i.get('severity')}] {i.get('what')} → {i.get('fix')}" for i in its)
+def m11_note(name, i=None):
+    """The M11 rules for the agents that build the stones (the recipe goes only to the step agent): 2026-12-08 khavro and bremen,
+    2026-12-07 sadko - each time the story gate failed on "a fall from the stepping stones costs nothing" and a handoff to the
+    structures agent cost ~10 minutes."""
+    if name not in ("site", "structures"): return ""
+    st = [x for x in STEPS if x.get("mechanic") == "M11" and (name != "site" or x.get("site") == i or (x.get("details") or {}).get("site") == i)]
+    if not st: return ""
+    ids = ", ".join(x["id"] for x in st)
+    return T(f"\n\nПАРКУР M11 (шаг {ids}): ступени стоят над водой или над ямой глубиной 2+, из которой не выйти на берег пешком "
+             "(сухая земля под ступенями, с которой можно дойти до берега, — это прогулка, проверка её не пропустит). Верх крайней ступени "
+             "не выше чем на 1 блок над местом, где стоит игрок на берегу; между ступенями 1–2 блока пустоты, каждая следующая выше не больше "
+             "чем на 1. siteY() — первый блок воздуха (там стоит игрок): ступень-блок на siteY() — это уже на 1 выше берега.",
+             f"\n\nPARKOUR M11 (step {ids}): the stones stand over water or over a pit 2+ deep players cannot walk out of to the bank "
+             "(dry ground under the stones that leads back to the bank is a walk, the check fails it). The top of the end stone is at most "
+             "1 above where players stand on the bank; 1–2 blocks of air between stones, each next one at most 1 higher. siteY() is the "
+             "first air block (where players stand): a stone block at siteY() is already 1 above the bank.")
 def fixer(stage, base, fails, tried, n):
     return base + T(f"\n\nЭТО ПОПЫТКА {n}: проверка стенда после прошлой попытки нашла:\n", f"\n\nTHIS IS ATTEMPT {n}: the bench's check after the last attempt found:\n") + \
         "\n".join("- " + short(f, 800) for f in fails) + \
@@ -989,7 +1005,7 @@ def run_stage(name, i=None):
     if name in ("structures", "site", "quests") and not REPAIR: BASE.update(norm(l) for l in lint()[0])
     for n in range(1, ATTEMPTS + 1):
         if (time.time() - T0) / 60 > LIMIT_MIN: log(event="TOTAL TIME CAP", stage=label); return False
-        base = prompt(name, i) + notes(label, name)
+        base = prompt(name, i) + m11_note(name, i) + notes(label, name)
         agent(label, n, base if n == 1 else fixer(name, base, fails, tried, n), allowed, MINUTES[name])
         t = time.time(); fails = loops() or gate()
         log(stage=label, attempt=n, event="gate", ok=not fails, seconds=round(time.time() - t), fails=[short(f, 500) for f in fails[:8]])
