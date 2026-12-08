@@ -61,6 +61,36 @@ def stopped(*_):
 signal.signal(15, stopped)
 rd = lambda p: open(p if p.startswith("/") else f"{S}/{p}", errors="replace").read() if os.path.exists(p if p.startswith("/") else f"{S}/{p}") else ""
 def wr(p, t): open(p if p.startswith("/") else f"{S}/{p}", "w").write(t)
+def src(p, cap=40000):
+    """A stage file for a prompt. A generation loop is collapsed and a huge file is cut in the middle (2026-12-08 sadko: the
+    structures agent wrote one 6-line block 5616 times, 3 MB; attempt 2 put it in its prompt and the agent could not start)."""
+    t = rd(p)
+    if len(t) <= cap: return t
+    from collections import Counter
+    n = Counter(l.strip() for l in t.split("\n") if len(l.strip()) >= 25)
+    loop = {l for l, c in n.items() if c >= 30}
+    out, seen, cut = [], Counter(), 0
+    for l in t.split("\n"):
+        k = l.strip()
+        if k in loop:
+            seen[k] += 1
+            if seen[k] > 1: cut += 1; continue
+        out.append(l)
+    t2 = "\n".join(out)
+    if len(t2) > cap: t2 = t2[:cap * 3 // 5] + f"\n/* ... {len(t2) - cap} characters cut ... */\n" + t2[-cap * 2 // 5:]
+    return T(f"/* [стенд: файл {len(t) // 1024} КБ; {cut} повторов одних и тех же строк убрано - перепиши файл, каждую запись один раз] */\n",
+             f"/* [bench: the file is {len(t) // 1024} KB; {cut} repeats of the same lines left out - rewrite the file with each entry once] */\n") + t2
+def loops():
+    """FAIL lines for content files with a line repeated 30+ times: a generation loop, not content."""
+    from collections import Counter
+    out = []
+    files = [f"{SC}/{f}" for f in os.listdir(f"{S}/{SC}") if re.fullmatch(r"(map|structures|story|quests|site_\w+|step_\w+)\.js", f)] if os.path.isdir(f"{S}/{SC}") else []
+    files += [f"tools/play/{f}" for f in os.listdir(f"{S}/tools/play")] if os.path.isdir(f"{S}/tools/play") else []
+    for f in files:
+        c = Counter(l.strip() for l in rd(f).split("\n") if len(l.strip()) >= 25)
+        l, k = c.most_common(1)[0] if c else ("", 0)
+        if k >= 30: out.append(f"FAIL {f}: the line `{l[:100]}` is there {k} times - a generation loop, not content. Rewrite the file with each entry once")
+    return out
 short = lambda s, n=2400: s if len(s) <= n else s[:n // 2] + "\n...\n" + s[-n // 2:]
 def section(doc, start, stop=None):
     s = rd("docs/worldbuilding/" + doc); i = s.find(start)
@@ -374,7 +404,10 @@ def agent(name, n, text, allowed, minutes):
     env = {**os.environ, "GUARD_ROOT": S, "GUARD_ID": ID, "GUARD_PFX": PFX, "GUARD_LOG": R + "/guard.jsonl", "GUARD_NO_ENGINE": "1",
            "WORLDKIT_MAX_PROBLEMS": "2000", "WF_KEEP_THINKING": os.environ.get("WF_KEEP_THINKING", "3")}  # the agent's own lint shows every line too, as the gates do (2026-12-07 sadko r4)
     cmd = [wfenv.PI, "--model", wfenv.pi_model(MODEL), "--thinking", wfenv.THINKING_BUILDER, "-p", "--session-dir", d + "/session", "-e", f"{P}/guard.ts", "--no-context-files", text]
-    p = subprocess.Popen(cmd, cwd=S, stdin=subprocess.DEVNULL, stdout=open(d + "/report.md", "w"), stderr=open(d + "/stderr.txt", "a"), start_new_session=True, env=env)
+    try: p = subprocess.Popen(cmd, cwd=S, stdin=subprocess.DEVNULL, stdout=open(d + "/report.md", "w"), stderr=open(d + "/stderr.txt", "a"), start_new_session=True, env=env)
+    except OSError as e:  # e.g. a prompt over the kernel's 128 KB argument limit: this attempt is lost, not the build
+        log(stage=name, attempt=n, event="agent end", why=f"could not start: {e.strerror}", minutes=0, peak_ctx=0, calls=0, undone=[], prompt_bytes=len(text.encode()))
+        return "error"
     CUR.append(p)
     while p.poll() is None:
         time.sleep(5)
@@ -421,7 +454,7 @@ def prompt(stage, i=None):
 {api("map.js", "geo.js", "noise.js")}
 
 СЕЙЧАС map.js (образец, замени):
-{rd(SC + "/map.js")}"""
+{src(SC + "/map.js")}"""
     if stage == "site":
         sid = i; st_ = PLAN["sites"][sid]
         here = lambda o: isinstance(o, dict) and (o.get("site") == sid or (o.get("details") or {}).get("site") == sid)
@@ -468,10 +501,10 @@ def prompt(stage, i=None):
 {api("build.js", "geo.js", "gen.js")}
 
 ПОСТРОЙКИ МЕСТ:
-{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files())}
+{chr(10).join("// " + f + chr(10) + src(SC + "/" + f) for f in site_files())}
 
 СЕЙЧАС quests.js:
-{rd(SC + "/quests.js")}"""
+{src(SC + "/quests.js")}"""
     if stage == "structures" and split_world():
         return f"""{RULES}
 
@@ -487,7 +520,7 @@ def prompt(stage, i=None):
 {api("build.js", "geo.js", "gen.js")}
 
 ФАЙЛЫ:
-{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files() + ["quests.js"])}"""
+{chr(10).join("// " + f + chr(10) + src(SC + "/" + f) for f in site_files() + ["quests.js"])}"""
     if stage == "structures":
         return f"""{RULES}
 
@@ -510,10 +543,10 @@ def prompt(stage, i=None):
 {api("build.js", "geo.js", "gen.js")}
 
 map.js (готов, не менять):
-{rd(SC + "/map.js")}
+{src(SC + "/map.js")}
 
 СЕЙЧАС structures.js (образец, замени):
-{rd(SC + "/structures.js")}"""
+{src(SC + "/structures.js")}"""
     if stage == "story":
         return f"""{RULES}
 
@@ -532,10 +565,10 @@ map.js (готов, не менять):
 ФУНКЦИИ: {api("geo.js")[:1500]}
 
 {"quests.js" if split_world() else "structures.js"} (готов, не менять; id наборов MARKERS, барьеров и fixtures бери отсюда):
-{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
+{src(SC + "/quests.js") if split_world() else src(SC + "/structures.js")}
 
 СЕЙЧАС story.js (образец, замени):
-{rd(SC + "/story.js")}"""
+{src(SC + "/story.js")}"""
     if stage == "step":
         s = STEPS[i]; flat = story_steps() or []; k = key_of(s, flat)
         prev = "0.0" if i == 0 else None
@@ -572,10 +605,10 @@ play.sh (команды бота):
 {rd("tools/worldkit/play.sh").split("C=${1")[0]}
 
 {"quests.js (не менять; постройки мест — site_<id>.js, их данные можно импортировать)" if split_world() else "structures.js (не менять)"}:
-{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
+{src(SC + "/quests.js") if split_world() else src(SC + "/structures.js")}
 
 story.js (не менять):
-{rd(SC + "/story.js")}
+{src(SC + "/story.js")}
 
 Готовые фрагменты прохождения прошлых шагов: {", ".join(sorted(os.listdir(S + "/tools/play"))) if os.path.isdir(S + "/tools/play") else "нет"}"""
     if stage == "fights":
@@ -590,10 +623,10 @@ story.js (не менять):
 {section("07-fights.md", "# 07", "## Testing a fight")}
 
 structures.js (барьеры арен):
-{chr(10).join(l for l in rd(SC + ("/quests.js" if split_world() else "/structures.js")).split(chr(10)) if "barrier" in l.lower())}
+{chr(10).join(l for l in src(SC + ("/quests.js" if split_world() else "/structures.js")).split(chr(10)) if "barrier" in l.lower())}
 
 СЕЙЧАС story.js:
-{rd(SC + "/story.js")}"""
+{src(SC + "/story.js")}"""
     if stage == "texts":
         return f"""{RULES}
 
@@ -606,7 +639,7 @@ structures.js (барьеры арен):
 {section("05-story-data.md", "## Dialogue", "## What the engine")}
 
 СЕЙЧАС story.js:
-{rd(SC + "/story.js")}"""
+{src(SC + "/story.js")}"""
     raise ValueError(stage)
 
 # WF_PROMPT_LANG=en: the same prompts in English (texts for players stay Russian)
@@ -630,7 +663,7 @@ FUNCTIONS (API.md):
 {api("map.js", "geo.js", "noise.js")}
 
 map.js NOW (a sample, replace it):
-{rd(SC + "/map.js")}"""
+{src(SC + "/map.js")}"""
     if stage == "site":
         sid = i; st_ = PLAN["sites"][sid]
         here = lambda o: isinstance(o, dict) and (o.get("site") == sid or (o.get("details") or {}).get("site") == sid)
@@ -678,10 +711,10 @@ FUNCTIONS (API.md):
 {api("build.js", "geo.js", "gen.js")}
 
 THE PLACES' BUILDINGS:
-{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files())}
+{chr(10).join("// " + f + chr(10) + src(SC + "/" + f) for f in site_files())}
 
 quests.js NOW:
-{rd(SC + "/quests.js")}"""
+{src(SC + "/quests.js")}"""
     if stage == "structures" and split_world():
         return f"""{RULES_EN}
 
@@ -697,7 +730,7 @@ FUNCTIONS (API.md):
 {api("build.js", "geo.js", "gen.js")}
 
 FILES:
-{chr(10).join("// " + f + chr(10) + rd(SC + "/" + f) for f in site_files() + ["quests.js"])}"""
+{chr(10).join("// " + f + chr(10) + src(SC + "/" + f) for f in site_files() + ["quests.js"])}"""
     if stage == "structures":
         return f"""{RULES_EN}
 
@@ -720,10 +753,10 @@ FUNCTIONS (API.md):
 {api("build.js", "geo.js", "gen.js")}
 
 map.js (done, do not change):
-{rd(SC + "/map.js")}
+{src(SC + "/map.js")}
 
 structures.js NOW (a sample, replace it):
-{rd(SC + "/structures.js")}"""
+{src(SC + "/structures.js")}"""
     if stage == "story":
         return f"""{RULES_EN}
 
@@ -742,10 +775,10 @@ REFERENCE: 05-story-data.md:
 FUNCTIONS: {api("geo.js")[:1500]}
 
 {"quests.js" if split_world() else "structures.js"} (done, do not change; take the ids of MARKERS sets, barriers and fixtures from here):
-{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
+{src(SC + "/quests.js") if split_world() else src(SC + "/structures.js")}
 
 story.js NOW (a sample, replace it):
-{rd(SC + "/story.js")}"""
+{src(SC + "/story.js")}"""
     if stage == "step":
         s = STEPS[i]; flat = story_steps() or []; k = key_of(s, flat)
         prev = "0.0" if i == 0 else None
@@ -782,10 +815,10 @@ play.sh (the bot's commands):
 {rd("tools/worldkit/play.sh").split("C=${1")[0]}
 
 {"quests.js (do not change; the places' buildings are site_<id>.js, you may import their data)" if split_world() else "structures.js (do not change)"}:
-{rd(SC + "/quests.js") if split_world() else rd(SC + "/structures.js")}
+{src(SC + "/quests.js") if split_world() else src(SC + "/structures.js")}
 
 story.js (do not change):
-{rd(SC + "/story.js")}
+{src(SC + "/story.js")}
 
 The playthrough fragments of the earlier steps: {", ".join(sorted(os.listdir(S + "/tools/play"))) if os.path.isdir(S + "/tools/play") else "none"}"""
     if stage == "fights":
@@ -800,10 +833,10 @@ REFERENCE 07-fights.md:
 {section("07-fights.md", "# 07", "## Testing a fight")}
 
 structures.js (the arenas' barriers):
-{chr(10).join(l for l in rd(SC + ("/quests.js" if split_world() else "/structures.js")).split(chr(10)) if "barrier" in l.lower())}
+{chr(10).join(l for l in src(SC + ("/quests.js" if split_world() else "/structures.js")).split(chr(10)) if "barrier" in l.lower())}
 
 story.js NOW:
-{rd(SC + "/story.js")}"""
+{src(SC + "/story.js")}"""
     if stage == "texts":
         return f"""{RULES_EN}
 
@@ -816,7 +849,7 @@ REFERENCE (05, dialogue):
 {section("05-story-data.md", "## Dialogue", "## What the engine")}
 
 story.js NOW:
-{rd(SC + "/story.js")}"""
+{src(SC + "/story.js")}"""
     raise ValueError(stage)
 if EN: RULES, prompt = RULES_EN, prompt_en
 NOTES = json.load(open(os.environ["REVIEW_NOTES"])) if os.environ.get("REVIEW_NOTES") else {}
@@ -949,7 +982,7 @@ def run_stage(name, i=None):
         if (time.time() - T0) / 60 > LIMIT_MIN: log(event="TOTAL TIME CAP", stage=label); return False
         base = prompt(name, i) + notes(label, name)
         agent(label, n, base if n == 1 else fixer(name, base, fails, tried, n), allowed, MINUTES[name])
-        t = time.time(); fails = gate()
+        t = time.time(); fails = loops() or gate()
         log(stage=label, attempt=n, event="gate", ok=not fails, seconds=round(time.time() - t), fails=[short(f, 500) for f in fails[:8]])
         if not fails: return True
         # a FAIL whose cause is in an earlier stage's file goes back to that stage's agent (2026-12-06 sadko: "the arena is open"
