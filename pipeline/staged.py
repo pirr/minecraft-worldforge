@@ -268,6 +268,15 @@ def mechanics(stubs=False):
         L[3:3] = ['import { startFight, fightState } from "./combat.js";', 'import { FIGHTS } from "./story.js";', 'import { everyone } from "./util.js";']
         for k in orphan:
             L.append(f'TICKS.push(() => {{ const f = FIGHTS["{k}"]; if (f && fightState("{k}").s === "idle" && everyone().some((p) => Math.hypot(p.location.x - f.center[0], p.location.z - f.center[1]) <= f.radius)) startFight("{k}"); }});')
+    # an underwater place (plan site "underwater": true): no air loss there - the wiring gives it, as in 03 "Underwater stage"
+    # (2026-12-08 sadko split: the site gate failed on "nothing gives water_breathing", a line its agent may not fix: mechanics.js is ours)
+    wet = [(k, v) for k, v in PLAN.get("sites", {}).items() if v.get("underwater")]
+    if wet:
+        L.insert(4, 'import { everyone as wf_everyone } from "./util.js";')
+        for k, v in wet:
+            L.append(f'TICKS.push(() => {{ for (const p of wf_everyone()) if (Math.hypot(p.location.x - {v["x"]}, p.location.z - {v["z"]}) <= {v.get("r", 10) + 3}) '
+                     '{ try { p.addEffect("water_breathing", 60, { showParticles: false }); p.addEffect("night_vision", 260, { showParticles: false }); } catch {} } });'
+                     f' // underwater site {k}')
     if stubs:  # fixture groups of steps not written yet: empty handlers, so selftest/lint judge only the steps built so far
         # (2026-12-06 terem r4: the step-0 server check failed on HANDLERS of steps 2-4). The last step and the final verify get none.
         st_src = rd(f"{SC}/structures.js")
