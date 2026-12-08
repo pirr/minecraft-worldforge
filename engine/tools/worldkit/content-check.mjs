@@ -691,6 +691,19 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     if (ts && f.includes(ts.flag)) f.push(tw.flag);
     return f;
   };
+  // 2026-12-08 khavro: a talk answer set the flag of the next plan step (M1, the key search), so that step finished the
+  // moment players answered and the search was skipped. A talk choice may set only a flag no mechanic owns: the flag of a
+  // talk / riddle / choice step (M6, M18) or one the plan does not name.
+  if (PLANJ?.steps?.length) {
+    const mechFlags = new Map(PLANJ.steps.filter((ps) => ps.flag && !["M6", "M18"].includes(ps.mechanic)).map((ps) => [ps.flag, ps]));
+    for (const { s, ci, si } of flatSteps) {
+      if (s.type !== "talk") continue;
+      for (const o of s.choices ?? []) {
+        const ps = o.flag && mechFlags.get(o.flag);
+        if (ps) E(`story.js step ${ci}.${si} (${s.short}): the answer "${o.button}" sets flag "${o.flag}" of plan step ${ps.id} (${ps.mechanic}) - that step would finish when players answer, without its mechanic. A talk answer sets its own flag (a new one, e.g. "${s.npc ?? "npc"}_talked"); the step's code sets "${o.flag}"`);
+      }
+    }
+  }
   // a step's own barrier (s.barrier) opens once the step is passed: it is listed with the flags as "#<barrier id>"
   const flagsBefore = (k) => new Set(flatSteps.slice(0, k).flatMap((x) => [...flagsOfStep(x.s), ...(x.s.barrier ? [`#${x.s.barrier}`] : [])]));
   /** gridOf/walker3D `open`: as campaign.js wantClosed - an openFlag decides alone (closed is then ignored), a step
