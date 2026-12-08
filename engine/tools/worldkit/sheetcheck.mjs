@@ -211,6 +211,23 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
       for (let ddx = -4; ddx <= 4 && !fromWalk; ddx++) for (let ddz = -4; ddz <= 4 && !fromWalk; ddz++)
         fromWalk = (R.cols.get(`${x + ddx},${z + ddz}`) ?? []).some((yy) => jumpable(x + ddx, yy, z + ddz));
       if (canStand && (fromWalk || JUMPS.some(([a, b, c]) => jumpable(a, b, c)))) { JUMPS.push([x, y, z]); continue; }
+      // a spot players could stand on, but too high above everything they reach to jump onto: the blocks are wrong, not the
+      // script's numbers (2026-12-08 bremen: structures.js built the stones 3 above the bank; the step agent, who may not edit
+      // structures.js, spent 50 minutes trying other y values in the playthrough)
+      // y may be off by one (inside the stone or on its block): the spot on this column players would stand on
+      const W = RA.W ?? RS.W, sy = canStand ? y : [y + 1, y - 1, y + 2, y - 2].find((yy) => W?.stand?.(x, yy, z));
+      if (sy !== undefined && !R.has(x, sy, z, 0)) {
+        let best, level = false;
+        for (let ddx = -4; ddx <= 4; ddx++) for (let ddz = -4; ddz <= 4; ddz++)
+          for (const yy of R.cols.get(`${x + ddx},${z + ddz}`) ?? []) {
+            if (yy >= sy - 1) level = true;
+            else if (!best || yy > best[1]) best = [x + ddx, yy, z + ddz];
+          }
+        if (best && !level && !JUMPS.some(([a, b, c]) => jumpable(a, b, c))) {
+          m++; fail(`playthrough line ${i + 1}: \`${mm[1]} ${x} ${y} ${z}\` - too high to jump onto: a player would stand on these blocks at y ${sy}, ${sy - best[1]} blocks above the highest spot players reach within 4 blocks (${best.join(" ")}), and a jump goes 1 block up at most. Other numbers in the script will not help - the blocks are too high: lower them (structures.js builds stepping stones and ledges; siteY() is where players stand, not the ground block) so players stand on them at most 1 above y ${best[1]}, then walk/stand at the new height`);
+          continue;
+        }
+      }
       const ys = R.cols.get(`${x},${z}`);
       let near; for (let r = 1; r <= 3 && !near; r++) for (let ddx = -r; ddx <= r && !near; ddx++) for (let ddz = -r; ddz <= r && !near; ddz++) { const yy = (R.cols.get(`${x + ddx},${z + ddz}`) ?? []).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0]; if (yy !== undefined && Math.abs(yy - y) <= 3) near = `${x + ddx} ${yy} ${z + ddz}`; }
       m++; fail(`playthrough line ${i + 1}: \`${mm[1]} ${x} ${y} ${z}\` - no player can stand there and walk there from the camp${ys ? ` at y ${y} (people stand in that column at y ${[...new Set(ys)].slice(0, 3).join(", ")})` : " (it is inside a block, in the air, or cut off)"}${near ? `; the nearest spot players reach is ${near}` : ""}. Arguments are x y z (y = the height of the feet)`);

@@ -1098,6 +1098,21 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       if (!Number.isFinite(bankH)) return;
       const stoneH = Math.min(...stones.map((p) => g.at(...p).h));
       const notStone = (x, z) => !isStone.has(`${x},${z}`);
+      // 0. players must be able to jump onto the course: an end stone at most 1 above its bank (2026-12-08 bremen: the stones
+      //    stood 4 above the bank - structures.js took siteY() for the ground block - and the step failed 3 times)
+      const endUp = [lo, hi].map((e) => {
+        const es = stones.filter((p) => Math.abs(p[ax] - e) <= 1);
+        const bh = Math.max(...es.flatMap(([x, z]) => {
+          const hs = [];
+          for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { const c = g.at(x + dx, z + dz); if (c && !c.wet && !c.built && !isStone.has(`${x + dx},${z + dz}`)) hs.push(c.h); }
+          return hs;
+        }));
+        return [Math.min(...es.map((p) => g.at(...p).h)) - bh, es[0]];
+      }).filter(([d]) => Number.isFinite(d));
+      if (endUp.length && endUp.every(([d]) => d > 1)) {
+        const [d, at] = endUp.sort((a, b) => a[0] - b[0])[0];
+        return E(`${w}: the stepping stones are too high to jump onto - the end stone at ${at.join(" ")} is ${d} blocks above the bank next to it, and a jump goes 1 block up at most. Lower them in structures.js (siteY() is the first air block, where players stand: a stone block at siteY() is 1 up) (03 M11)`);
+      }
       // 1. a fall from the stones must cost something: from the dry ground between them (not at the
       //    ends), players must not walk back up to the banks' height - that is a walk beside the stones
       const gaps = around(1, (c, x, z) => !c.wet && c.h < stoneH && (ax === 0 ? x : z) > lo + 1 && (ax === 0 ? x : z) < hi - 1);
