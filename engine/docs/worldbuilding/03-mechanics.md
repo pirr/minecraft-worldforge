@@ -50,6 +50,12 @@ have worked in many games for decades. Each costs only a few dozen lines here.
 | M28 | Arrow switch: a shot swaps two walls | PUZZLE/COOP | ●●● | ●●○ | ★ |
 | M29 | Hot and cold: a hidden treasure, "теплее/горячо" | EXPLORE | ●●● | ●●○ | ★ |
 | M30 | The trail: marks appear one by one | EXPLORE/MOVE | ●●○ | ●○○ | ★ |
+| M31 | Trial vault: a key opens it, each player gets loot | EXPLORE | ●●● | ●●○ | ★ (watched block) |
+| M32 | Sculk path: walk and it hears you, sneak and pass | PUZZLE/MOVE | ●●● | ●●○ | ★ (watched block) |
+| M33 | Smash the pots (arrows only): one hides the find | EXPLORE/FIGHT | ●●○ | ●●○ | ★ (watched block) |
+| M34 | Bookshelf code: books in the right slots | PUZZLE | ●●○ | ●●○ | ★★ (watched block) |
+| M35 | Lamps that remember: copper bulbs light the way | PUZZLE | ●●○ | ●●○ | ★ |
+| M36 | Movement kit: wind charge, slime pad, bubble lift, powder snow + boots, pearl | MOVE | ●●● | ●●○ | ★ (vanilla) |
 
 **Avoid these (too complex or unreliable):** NPCs that walk a route (escort with pathfinding),
 real redstone contraptions, dialogue trees deeper than 2 levels, stealth that depends on mob AI,
@@ -670,6 +676,130 @@ function trailTick() {
 TICKS.push(trailTick);
 ```
 Playthrough: `tpto` onto every mark in order (they appear one by one), then `expect <next step>`.
+
+## Vanilla blocks that explain themselves (M31-M36)
+
+These use what an **Adventure** player can really do with vanilla blocks - each was tried by a simulated
+player (2026-12-08, `tools/worldkit/nativetest`, results in its README). Players know them from the game,
+so the block itself says what to do: a vault with a key icon, sculk that "listens", a pot to smash.
+**Watched fixtures:** a vault, sculk sensor, decorated pot, chiseled bookshelf, bell or copper bulb in
+`FIXTURES` calls `HANDLERS[group](block, player, f)` when a player sets it off (the engine reads its state
+every 2 ticks: there is no block event for them). `dbg press <id>` runs the handler the same way.
+Does **not** work in Adventure: brushing suspicious sand (refused even with `canDestroy`), breaking a pot by
+hand, item-frame turns (not seen by scripts).
+
+### M31 Trial vault ★
+A vault (the trial-chamber block) opens with a **trial key**: the key goes in, the vault throws out its loot.
+**Each player can open it once** with their own key - in co-op everybody gets a share. A player must stand
+next to it for ~2 s before the key fits (the vault wakes up). The key comes from the step before: an NPC, a
+pot (M33), a fight's reward.
+```js
+// structures.js: the vault on the floor of a room or a pedestal
+fixture("vault", "vault", 150, 20, "minecraft:vault", {}),
+// mechanics.js: the step's flag when the first player opens it; every player gets a key at the step's start
+HANDLERS.vault = (block, player) => {
+  if (hasFlag("vault_open") || step()?.flag !== "vault_open") return;
+  ow().spawnParticle("minecraft:totem_particle", block.center());
+  setFlag("vault_open");
+};
+// where the key is earned: for (const p of everyone()) giveItem(p, { id: "trial_key", name: "§6Ключ от сокровищницы" });
+```
+Playthrough: `site <site>` next to it, `press vault`, `expect <next step>`.
+
+### M32 Sculk path ★
+Sculk sensors in a dark corridor or a moss field: **a walking player sets one off, a sneaking one does not**
+(tested). Set off = the guardian stirs: a warning sound, a mob from FIGHTS, or the player back to the start
+of the path. Sculk around the sensors (`sculk`, `sculk_vein`) says "quiet here" without words. Any
+vibration sets a sensor off (an arrow, a dropped item, a mob), so the handler acts only on a player near it.
+**Wool and carpets block vibrations** (vanilla): no wool between the path and a sensor, never one inside a
+tent (2026-12-08: a sensor walled in by a wool tent never fired).
+```js
+// structures.js: sensors 3-4 blocks apart along the path, one group
+fixture("sk0", "sculk", 210, 5, "minecraft:sculk_sensor", {}), fixture("sk1", "sculk", 214, 7, "minecraft:sculk_sensor", {}),
+// mechanics.js
+HANDLERS.sculk = (block, player) => {
+  if (hasFlag("passed") || step()?.flag !== "passed" || dist2(player.location, block.location) > 64) return;
+  for (const p of everyone()) sound(p, "mob.warden.listening_angry");
+  player.teleport(START);              // const START = { x, y, z }: the path's start; or startFight("sculk_guard")
+  title(player, "§4Тебя услышали", "§7Крадись (Shift)");
+};
+```
+The step ends at the far end: a flag step whose `at` is **9+ blocks from every sensor** (a sensor hears 8).
+Playthrough: one `tpto` straight to the far end, then `expect` - the bot can't sneak, and a teleport's landing
+next to a sensor sets it off (tested).
+
+### M33 Smash the pots ★
+Decorated pots on shelves, a wall or across a ravine: **hands can't break them in Adventure, an arrow can**
+(the engine breaks a `FIXTURES` pot an arrow hits - worlds turn `projectilesCanBreakBlocks` off, so other
+pots and blocks stay whole).
+One pot hides the find (the handler gives it); the others give a sound and a few bricks. Reads at once:
+pots are made to be smashed. A bow is needed (give one at the step's start).
+```js
+// structures.js: a row of pots
+...[0, 1, 2, 3, 4].map((i) => fixture(`pot${i}`, "pots", 180 + 2 * i, 12, "minecraft:decorated_pot", {}, 1)),
+// mechanics.js: the 4th pot broken (by anyone) gives the key; a reset puts every pot back
+HANDLERS.pots = (block, player, f) => {
+  if (step()?.flag !== "pot_key") return;
+  const m = mem(); m.pots = (m.pots ?? 0) + 1; setFlagProgress("pot_key", `${m.pots}/5`);
+  if (f.id === "pot3") { for (const p of everyone()) giveItem(p, { id: "trial_key" }); setFlag("pot_key"); }
+};
+```
+Playthrough: `walk` 8+ blocks away, `press pot3`, `expect`.
+
+### M34 Bookshelf code ★★
+Chiseled bookshelves hold up to 6 books; `books_stored` is a bit per slot. A picture shows the pattern
+(a wall of wool or a banner with the same slots filled), players put books into the matching slots. Give
+the books at the step's start. The handler reads every shelf of the group after each change.
+```js
+// structures.js
+fixture("shelf0", "shelves", 300, 4, "minecraft:chiseled_bookshelf", { direction: 1 }),
+fixture("shelf1", "shelves", 300, 6, "minecraft:chiseled_bookshelf", { direction: 1 }),
+// mechanics.js: the code is the books of each shelf (bit 0 = top left ... bit 5 = bottom right)
+const CODE = { shelf0: 0b100101, shelf1: 0b011000 };
+HANDLERS.shelves = () => {
+  if (hasFlag("code") || step()?.flag !== "code") return;
+  const right = FIXTURES.filter((f) => f.group === "shelves")
+    .filter((f) => ow().getBlock(f)?.permutation.getState("books_stored") === CODE[f.id]).length;
+  setFlagProgress("code", `${right}/${Object.keys(CODE).length}`);
+  if (right === Object.keys(CODE).length) setFlag("code");
+};
+```
+The bot can't put books in, so a playthrough can't finish it: use M34 for a **side quest**, not a main step.
+
+### M35 Lamps that remember ★
+Copper bulbs **stay lit** once switched on (tested). A button for each bulb: the lamps show progress in
+light ("light all four"), or a lights-out puzzle (a button toggles its bulb and the next one). Progress is
+visible from far away, without a counter. The handler switches the bulb itself, so `press` works in a
+playthrough: put each button **2+ blocks from any bulb** (no redstone between them, or a real press
+would toggle it twice).
+```js
+// structures.js: buttons on posts; the bulbs are plain blocks of a structure (on posts, on a wall)
+fixture("lamp0", "lamps", 121, 3, "minecraft:stone_button", { facing_direction: 1 }, 1),
+// mechanics.js: which bulb each button switches
+const BULB = { lamp0: [118, -58, 3], lamp1: [118, -58, 8], lamp2: [126, -58, 8], lamp3: [126, -58, 3] };
+HANDLERS.lamps = (block, player, f) => {
+  if (hasFlag("lamps") || step()?.flag !== "lamps") return;
+  const [x, y, z] = BULB[f.id]; const b = ow().getBlock({ x, y, z }); if (!b) return;
+  b.setPermutation(b.permutation.withState("lit", !b.permutation.getState("lit")));
+  const lit = Object.values(BULB).filter(([x, y, z]) => ow().getBlock({ x, y, z })?.permutation.getState("lit")).length;
+  setFlagProgress("lamps", `${lit}/4`); sound(player, "random.click");
+  if (lit === 4) setFlag("lamps");
+};
+```
+Playthrough: `press lamp0` ... `press lamp3`, `expect`. A reset puts the structure back (bulbs off).
+
+### M36 Movement kit (vanilla) ★
+Ways up, over and across that players read from the blocks themselves (all tested in Adventure):
+- **Wind charge**: thrown at the feet, lifts ~4.7 blocks - to a ledge 4 up. Give 3-4 charges.
+- **Slime pad**: a fall of 8 bounces back ~5.5, no damage - a slime floor under a drop.
+- **Bubble lift**: soul sand under a water column lifts a player to the top (9+ blocks) - a lift without
+  buttons. (Magma under water pulls down.)
+- **Powder snow + leather boots**: without boots a player sinks 2 blocks and is stuck; with leather boots
+  walks over. "Only the one in boots crosses" - the boots are the step's reward or a co-op role.
+- **Ender pearl**: thrown, the player lands where it hits - across a chasm to an island.
+- **Minecart on powered rails**: get in (use), ride to the end - a ride between sites.
+The step is a flag step with `at` at the top or the far side. Playthrough: `tpto` there (the bot can't
+throw), `expect`.
 
 ## Combining mechanics into strong steps (examples)
 

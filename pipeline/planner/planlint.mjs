@@ -20,10 +20,11 @@ catch (e) { console.log(`FAIL ${planPath} is not valid JSON: ${e.message}`); con
 // texts are Russian: other scripts (Chinese, Korean, Japanese, Thai, Arabic...) are a model glitch (2026-12-06 terem r3: "重要的" in the twist)
 { const bad = [...JSON.stringify(P).matchAll(/[\u0590-\u08FF\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]+/g)].map((m) => m[0]);
   if (bad.length) fail(`text in another script (not Russian): ${[...new Set(bad)].slice(0, 5).join(", ")} - write it in Russian`); }
-const MECH = new Set(Array.from({ length: 30 }, (_, i) => `M${i + 1}`));
+const MECH = new Set(Array.from({ length: 36 }, (_, i) => `M${i + 1}`));
 const FAMILY = { M1: "EXPLORE", M2: "COOP", M3: "FIGHT", M4: "FIGHT", M5: "PUZZLE", M6: "PUZZLE", M7: "EXPLORE", M8: "FIGHT", M9: "COOP",
   M10: "MOVE", M11: "MOVE", M12: "PUZZLE", M13: "COOP", M14: "COOP", M15: "COOP", M16: "COOP", M17: "PUZZLE", M18: "STORY", M19: "STORY",
-  M20: "STORY", M21: "MOVE", M22: "STORY", M23: "MOVE", M24: "EXPLORE", M25: "STORY", M26: "EXPLORE", M27: "COOP", M28: "PUZZLE", M29: "EXPLORE", M30: "EXPLORE" };
+  M20: "STORY", M21: "MOVE", M22: "STORY", M23: "MOVE", M24: "EXPLORE", M25: "STORY", M26: "EXPLORE", M27: "COOP", M28: "PUZZLE", M29: "EXPLORE", M30: "EXPLORE",
+  M31: "EXPLORE", M32: "PUZZLE", M33: "EXPLORE", M34: "PUZZLE", M35: "PUZZLE", M36: "MOVE" };
 const MOBS = new Set(["zombie", "husk", "drowned", "skeleton", "stray", "spider", "cave_spider", "witch", "slime", "zombie_villager"]);
 const BAD_MOBS = /vindicator|ravager|evoker|warden|wither|piglin|creeper|enderman|phantom|blaze|ghast|hoglin|zoglin|vex|guardian/;
 const ID = /^[a-z][a-z0-9_]{0,23}$/;
@@ -166,7 +167,7 @@ for (const [i, s] of ST.entries()) {
   const w = `step ${s.id ?? i}`;
   if (!ID.test(s.id ?? "")) fail(`${w}: id - lower-case latin, digits, _`);
   if (stepIds.has(s.id)) fail(`${w}: id used twice`); stepIds.add(s.id);
-  if (!MECH.has(s.mechanic)) fail(`${w}: mechanic "${s.mechanic}" is not in the catalog (M1..M30, 03-mechanics.md)`);
+  if (!MECH.has(s.mechanic)) fail(`${w}: mechanic "${s.mechanic}" is not in the catalog (M1..M36, 03-mechanics.md)`);
   if (!ID.test(s.flag ?? "")) fail(`${w}: flag - lower-case latin, digits, _`);
   if (flags.has(s.flag)) fail(`${w}: flag "${s.flag}" used twice`); flags.add(s.flag);
   siteOk(s.site, w);

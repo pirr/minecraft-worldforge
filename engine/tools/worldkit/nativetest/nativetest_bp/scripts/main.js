@@ -1,7 +1,7 @@
 // Vanilla mechanics tried by a simulated player in Adventure mode (the mode of every worldforge world).
 // scriptevent nt:run <name|all> - each test prints "NT <name>: ..." lines, the run ends with "NT DONE".
 // A test builds its own corner of the flat world (ground y -61, players stand at -60), 24 blocks apart.
-import { system, world, GameMode, ItemStack, Direction } from "@minecraft/server";
+import { system, world, GameMode, ItemStack, Direction, BlockPermutation } from "@minecraft/server";
 import * as gt from "@minecraft/server-gametest";
 
 const dim = () => world.getDimension("overworld");
@@ -342,6 +342,127 @@ T.tripwire = async () => {
     say("tripwire", `${sneak ? "sneaking" : "walking"}: hook powered seen ${[...seen].join(",")}, wire state ${JSON.stringify(block(x + 2, -60, z)?.permutation.getAllStates())}`);
     bye(p);
   }
+};
+
+// the engine's WATCH (template/scripts/hooks.js, same code): each block set off by a player calls its handler once
+T.watch = async () => {
+  const st = (b, k) => { try { return b.permutation.getState(k); } catch { return undefined; } };
+  const WATCH = {
+    "minecraft:vault": (b) => st(b, "vault_state") === "ejecting",
+    "minecraft:sculk_sensor": (b) => st(b, "sculk_sensor_phase") === 1,
+    "minecraft:decorated_pot": (b) => b.typeId !== "minecraft:decorated_pot",
+    "minecraft:chiseled_bookshelf": (b) => `books:${st(b, "books_stored")}`,
+    "minecraft:bell": (b) => st(b, "toggle_bit") === true,
+    "minecraft:copper_bulb": (b) => `lit:${st(b, "lit")}`,
+  };
+  const { x, z } = await corner();
+  const F = [
+    { id: "v", block: "minecraft:vault", x: x + 3, y: -60, z: z - 3 },
+    { id: "s", block: "minecraft:sculk_sensor", x: x - 5, y: -60, z: z + 5 },
+    { id: "p", block: "minecraft:decorated_pot", x: x + 3, y: -60, z: z + 3 },
+    { id: "k", block: "minecraft:chiseled_bookshelf", x: x - 3, y: -60, z: z - 3 },
+    { id: "b", block: "minecraft:bell", x: x + 5, y: -60, z: z },
+    { id: "u", block: "minecraft:copper_bulb", x: x - 3, y: -60, z: z + 3 },
+  ];
+  const ST = { "minecraft:chiseled_bookshelf": ' ["direction"=1]', "minecraft:bell": ' ["attachment"="standing","direction"=1]' };
+  for (const f of F) cmd(`setblock ${f.x} ${f.y} ${f.z} ${f.block.replace("minecraft:", "")}${ST[f.block] ?? ""}`);
+  cmd(`setblock ${x - 2} -60 ${z + 3} stone_button ["facing_direction"=5]`);
+  await sleep(60);  // the sculk sensor settles
+  const fired = {}, last = new Map();
+  const tick = system.runInterval(() => {
+    for (const f of F) {
+      const b = dim().getBlock(f); if (!b) continue;
+      const now = WATCH[f.block](b), was = last.get(f.id); last.set(f.id, now);
+      if (was === undefined || now === was || now === false) continue;
+      fired[f.id] = (fired[f.id] ?? 0) + 1;
+    }
+  }, 2);
+  const p = await sim(x, z, "SimWatch");
+  await sleep(60);
+  const quiet = JSON.stringify(fired);
+  const at = (f) => ({ x: f.x, y: f.y, z: f.z });
+  const goWest = async (f) => { p.teleport({ x: f.x - 0.5, y: -60, z: f.z + 0.5 }); await sleep(5); p.lookAtBlock(at(f)); await sleep(3); };  // stand west of it, like the single tests
+  p.setItem(new ItemStack("minecraft:trial_key", 1), 0, true); await goWest(F[0]); await sleep(40); p.useItemInSlotOnBlock(0, at(F[0]), Direction.West); await sleep(60);
+  p.setItem(new ItemStack("minecraft:book", 1), 0, true); await goWest(F[3]); p.useItemInSlotOnBlock(0, at(F[3]), Direction.West, { x: 0.25, y: 0.75, z: 0 }); await sleep(10);
+  await goWest(F[4]); p.interactWithBlock(at(F[4]), Direction.West); await sleep(20);
+  p.teleport({ x: x + 0.5, y: -60, z: z + 0.5 }); await sleep(30);
+  p.lookAtBlock({ x: x - 2, y: -60, z: z + 3 }); await sleep(3); p.interactWithBlock({ x: x - 2, y: -60, z: z + 3 }, Direction.East); await sleep(40);
+  cmd(`summon arrow ${F[2].x + 0.5} -52 ${F[2].z + 0.5}`); await sleep(40);
+  p.moveToLocation({ x: x - 5.5, y: -60, z: z + 3.5 }); await sleep(60);
+  system.clearRun(tick);
+  say("watch", `standing still: ${quiet} | after vault, book, bell, button, arrow on pot, walk past sculk: ${JSON.stringify(fired)} (want v,k,b,u,p,s once each)`);
+  bye(p);
+};
+
+// play.sh moves the bot by teleport: does a teleport next to a sculk sensor set it off?
+T.sculktp = async () => {
+  const { x, z } = await corner();
+  cmd(`setblock ${x} -60 ${z + 3} sculk_sensor`);
+  await sleep(60);
+  const p = await sim(x - 7, z, "SimTp");
+  await sleep(60);
+  const phases = new Set();
+  for (const dx of [-3, 0, 3, 7]) { p.teleport({ x: x + dx + 0.5, y: -60, z: z + 0.5 }); for (let t = 0; t < 20; t++) { await sleep(1); phases.add(state(x, -60, z + 3, "sculk_sensor_phase")); } }
+  say("sculktp", `teleported past it in 4 hops: phases seen ${[...phases].join(",")}`);
+  bye(p);
+};
+
+// a built world's engine (NT_PACK=<world _bp> start): its watched FIXTURES near (20, 8), (23, 8), (20, -8), (23, -8) -
+// the world's handlers print "NTH <id>"; here a player sets each one off
+const fmt = (l) => `${l.x.toFixed(1)} ${l.y.toFixed(1)} ${l.z.toFixed(1)}`;
+const st0 = (l) => block(l.x, l.y, l.z)?.permutation.getState("vault_state");
+T.engine = async () => {
+  const find = (x, z, id) => { for (let y = -63; y < 40; y++) { const b = block(x, y, z); if (b?.typeId === id) return { x, y, z }; } };
+  const v = find(20, 8, "minecraft:vault"), pot = find(23, 8, "minecraft:decorated_pot"), sk = find(20, -8, "minecraft:sculk_sensor"), bl = find(23, -8, "minecraft:bell");
+  say("engine", `found vault ${JSON.stringify(v)} pot ${JSON.stringify(pot)} sculk ${JSON.stringify(sk)} bell ${JSON.stringify(bl)}`);
+  if (!v || !pot || !sk || !bl) return;
+  const p = gt.spawnSimulatedPlayer({ dimension: dim(), x: v.x - 0.5, y: v.y, z: v.z + 0.5 }, "SimEngine", GameMode.Adventure);
+  await sleep(60);
+  p.teleport({ x: v.x - 0.5, y: v.y, z: v.z + 0.5 }); await sleep(40);  // the world sends a new player to its camp first
+  const vs = [st0(v)];
+  p.setItem(new ItemStack("minecraft:trial_key", 1), 0, true); p.lookAtBlock(v); await sleep(5); const used = p.useItemInSlotOnBlock(0, v, Direction.West);
+  for (let t = 0; t < 8; t++) { await sleep(5); vs.push(st0(v)); }
+  say("engine", `vault: player at ${fmt(p.location)}, use=${used}, states ${[...new Set(vs)].join(">")}, key left ${heldId(p)}`);
+  const over = []; for (let y = pot.y + 1; y <= pot.y + 9; y++) { const t = block(pot.x, y, pot.z)?.typeId; if (t !== "minecraft:air") over.push(`${y}:${t}`); }
+  cmd(`summon arrow ${pot.x + 0.5} ${pot.y + 8} ${pot.z + 0.5}`); await sleep(40);
+  say("engine", `pot: blocks over it [${over}], now ${block(pot.x, pot.y, pot.z)?.typeId}`);
+  p.teleport({ x: bl.x - 0.5, y: bl.y, z: bl.z + 0.5 }); await sleep(30); p.lookAtBlock(bl); await sleep(3); p.interactWithBlock(bl, Direction.West); await sleep(20);
+  const ph = new Set(); p.moveToLocation({ x: sk.x + 0.5, y: sk.y, z: sk.z + 3.5 });
+  for (let t = 0; t < 60; t++) { await sleep(1); ph.add(block(sk.x, sk.y, sk.z)?.permutation.getState("sculk_sensor_phase")); }
+  say("engine", `sculk: phases ${[...ph]}, player at ${fmt(p.location)}`);
+  say("engine", "done: the world's log should show NTH ntv, ntp, ntb, nts");
+  bye(p);
+};
+
+// placed by a script (setType / setPermutation, as the engine's FIXTURES are) instead of /setblock: same behaviour?
+T.scriptplace = async () => {
+  const { x, z } = await corner();
+  block(x + 1, -60, z).setType("minecraft:vault");
+  block(x + 4, -60, z).setPermutation(BlockPermutation.resolve("minecraft:decorated_pot"));
+  const p = await sim(x - 1, z, "SimScript");
+  p.setItem(new ItemStack("minecraft:trial_key", 1), 0, true);
+  p.lookAtBlock({ x: x + 1, y: -60, z }); await sleep(40);
+  const used = p.useItemInSlotOnBlock(0, { x: x + 1, y: -60, z }, Direction.West);
+  const vs = new Set(); for (let t = 0; t < 10; t++) { await sleep(5); vs.add(state(x + 1, -60, z, "vault_state")); }
+  cmd(`summon arrow ${x + 4.5} -52 ${z + 0.5}`); await sleep(40);
+  say("scriptplace", `vault by setType: use=${used}, states ${[...vs].join(">")}, key left ${heldId(p)}, drops [${items(x + 1, -60, z, 3)}] | pot by setPermutation, arrow: now ${block(x + 4, -60, z)?.typeId}`);
+  bye(p);
+};
+
+// the world's sculk fixture at (20, -8): set off by a player landing next to it? then the same after /setblock
+T.sculkhere = async () => {
+  let sk; for (let y = -63; y < 40 && !sk; y++) if (block(20, y, -8)?.typeId === "minecraft:sculk_sensor") sk = { x: 20, y, z: -8 };
+  if (!sk) return say("sculkhere", "no sensor");
+  const p = gt.spawnSimulatedPlayer({ dimension: dim(), x: 26.5, y: sk.y, z: -7.5 }, "SimSk", GameMode.Adventure);
+  await sleep(60);
+  for (const how of ["as the engine placed it", "after /setblock"]) {
+    if (how !== "as the engine placed it") { cmd(`setblock ${sk.x} ${sk.y} ${sk.z} sculk_sensor`); await sleep(60); }
+    p.teleport({ x: 28.5, y: sk.y, z: -7.5 }); await sleep(40);
+    const ph = new Set();
+    for (const dx of [5, 3, 2]) { p.teleport({ x: sk.x + dx + 0.5, y: sk.y, z: sk.z + 0.5 }); for (let t = 0; t < 20; t++) { await sleep(1); ph.add(block(sk.x, sk.y, sk.z)?.permutation.getState("sculk_sensor_phase")); } }
+    say("sculkhere", `${how}: phases ${[...ph]} (player ${fmt(p.location)}, sensor y ${sk.y}, below it ${block(sk.x, sk.y - 1, sk.z)?.typeId})`);
+  }
+  bye(p);
 };
 
 let busy = false;

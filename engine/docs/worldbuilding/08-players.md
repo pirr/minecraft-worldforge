@@ -23,6 +23,32 @@ into a cliff.
 Also: NPC texts always say direction and landmark, and the journal (the compass item) shows the
 goal with distance and direction, the party, the map of lands, "back to camp" and "restart".
 
+## The world tells it without words
+
+Players skip text: children don't read a long line, nobody reads it twice. The sidebar and the marks
+say *where*; **the blocks must say *what* and *why***. A player who has not read a single line should
+still see where to go, what to use and that it worked.
+
+1. **A landmark for every goal, seen from the way there.** Something tall and lit at each step's
+   place: a lantern post, a campfire (its smoke shows from far away), a beacon beam, a tower, a big
+   tree. A player on the road sees it before the locator mark matters.
+2. **Light leads, dark warns.** Lanterns or torches along the way to the goal; a dark entrance with
+   bones, cobwebs or sculk says "danger, take care". Don't light dead ends.
+3. **One colour language per world.** Gold blocks / gold carpet = a reward or the goal; red
+   (redstone block, red wool) = a switch or danger; cracked stone bricks = can be broken (M9);
+   a target block = shoot here (M8); a vault = a key opens it (M31); sculk = be quiet (M32);
+   decorated pots = smash them (M33). Use the same block for the same meaning everywhere.
+4. **Show the key next to the lock.** What opens a thing is shown at it: an item frame with the key
+   item beside the vault, an armor stand holding a bow by the targets, the pattern of a code drawn
+   in wool next to the shelves (M34), a sign-free picture rather than a sentence.
+5. **Every action answers in blocks.** A press lights a lamp (M35), opens a door, sends particles
+   and a sound; a fail has its own sound (a bass note, a villager "no"). Progress is visible in the
+   world - three of four lamps lit - not only as "3/4" on the sidebar.
+6. **Teach, then test.** The first time a mechanic appears it is safe and obvious (one pot, one
+   sensor, a short gap); the next time it is harder. Never the hard version first.
+7. **Words are the last layer.** An NPC line names the landmark and the action in a few words
+   ("Иди к маяку, разбей горшки стрелами"); everything else the world already shows.
+
 ## Adventure mode: players cannot craft, mine or repair
 
 - **Mend gear automatically:** every 5 s, any item worn past 60 % gets its durability reset

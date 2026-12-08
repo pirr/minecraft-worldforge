@@ -30,6 +30,9 @@ MECH = {  # README §4: id -> (name, family); only cheap, reliable ones
     "M19": ("the world transforms", "STORY"), "M21": ("boat ride", "MOVE"),
     "M27": ("switch path: a guide raises the stones", "COOP"), "M28": ("arrow switch: a shot swaps the walls", "PUZZLE"),
     "M29": ("hot and cold: find a hidden treasure by hints", "EXPLORE"), "M30": ("the trail: marks appear one by one", "EXPLORE"),
+    "M31": ("trial vault: a key opens it, each player gets loot", "EXPLORE"), "M32": ("sculk path: sneak or it hears you", "PUZZLE"),
+    "M33": ("smash the pots with arrows: one hides the find", "EXPLORE"), "M35": ("lamps that remember: light all copper bulbs", "PUZZLE"),
+    "M36": ("movement kit: wind charge, slime pad, bubble lift, powder snow and boots", "MOVE"),
 }
 tales = [l.split("|") for l in open(os.path.join(D, "tales.txt")) if l.strip() and not l.startswith("#")]
 example = open(os.path.join(wfenv.ROOT, "examples", "sheets", "teremok.txt")).read().strip()

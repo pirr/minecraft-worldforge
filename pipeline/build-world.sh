@@ -39,6 +39,11 @@ PY
 cp "$PW/SHEET.txt" "$R/sheet.txt"
 D=$WF_ENGINE/docs/worldbuilding
 cp "$D/02-story-design.md" "$PW/docs/"
+# the world must read without words: the planner gets that section of 08 with its story rules
+python3 - "$D/08-players.md" "$PW/docs/02-story-design.md" <<'PY'
+import sys; s = open(sys.argv[1]).read(); i = s.find("## The world tells it without words"); j = s.find("\n## ", i + 5)
+if i >= 0: open(sys.argv[2], "a").write("\n\n" + s[i:j if j > 0 else None].strip() + "\n")
+PY
 python3 - "$D/03-mechanics.md" "$PW/docs/03-mechanics.md" <<'PY'
 import re, sys; s = open(sys.argv[1]).read()
 i = s.index("## Summary table"); j = s.index("## The hooks every mechanic uses"); k = s.index("## Recipes")

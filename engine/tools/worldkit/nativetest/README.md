@@ -6,7 +6,7 @@ interactions are refused. A simulated player (`@minecraft/server-gametest`, Beta
 player does: walks, sneaks, uses an item on a block, rides, jumps.
 
 ```bash
-tools/worldkit/nativetest/nativetest.sh start              # own container mc-nativetest, port 19842
+tools/worldkit/nativetest/nativetest.sh start              # own container mc-nativetest, port 19642
 tools/worldkit/nativetest/nativetest.sh run all            # or: run vault sculk  /  run brush@creative
 tools/worldkit/nativetest/nativetest.sh reload             # after editing nativetest_bp/scripts/main.js
 tools/worldkit/nativetest/nativetest.sh stop
@@ -19,7 +19,7 @@ from "the simulation can't do it".
 | Test | Adventure player | Readable signal for a mechanic |
 |---|---|---|
 | vault + trial_key | **works**: key taken, `vault_state` unlocking > ejecting > inactive, loot thrown out | `vault_state` = ejecting |
-| sculk_sensor | **works**: walking sets it off (phase 0>1>2), **sneaking does not** | `sculk_sensor_phase` = 1 |
+| sculk_sensor | **works**: walking sets it off (phase 0>1>2), **sneaking does not**; a teleport's landing does; wool around it blocks everything | `sculk_sensor_phase` = 1 |
 | wind_charge | **works**: thrown at the feet, the player rises ~4.7 blocks | player y |
 | slime floor | **works**: a fall of 8 bounces back up 5.5, no damage | - |
 | bubble column (soul sand under water) | **works**: lifts the player 9 blocks to the top | player y |
@@ -29,9 +29,16 @@ from "the simulation can't do it".
 | bell | **works**: interact rings it | `toggle_bit` |
 | chiseled_bookshelf | **works**: a book goes in | `books_stored` (bit per slot) |
 | copper_bulb + button | **works**: each press toggles, it stays lit without power | `lit` |
-| decorated_pot | **not by hand** (Adventure); **an arrow breaks it** and it drops sherds/bricks | block becomes air |
+| decorated_pot | **not by hand** (Adventure); **an arrow breaks it** and it drops sherds/bricks. Worlds turn `projectilesCanBreakBlocks` off: there the engine breaks a FIXTURES pot an arrow hits | block becomes air |
 | brush on suspicious_sand | **refused** in Adventure, even with `can_destroy`; Creative brushes | - (script it) |
 | lodestone + compass | no change, also in Creative: simulation limit, unknown | - |
 | scaffolding climb | no climb, also in Creative: simulation limit, unknown | - |
 | item frame | item goes in; the turn is not seen (no comparator signal, no script event) | unknown |
 | tripwire | not seen tripping (state read may be wrong) | unknown |
+
+## The engine on a built world
+
+`NT_PACK=<a world's _bp> nativetest.sh start` loads a built world's pack too; `run engine` sets off its
+watched FIXTURES near (20, 8), (23, 8), (20, -8), (23, -8) (add them to the copy's structures.js with
+handlers that print `NTH <id>`). 2026-12-08 on bremen: vault, pot (arrow) and bell called their handlers
+once; selftest 60/60 after a reset; `dbg press` runs a watched block's handler.

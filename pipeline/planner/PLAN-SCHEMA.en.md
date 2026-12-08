@@ -36,7 +36,7 @@ Water (a pond, a stream, a lake) is a separate object `water`.
   },
   "steps": [                      // the main steps in order (as in the sheet); each has its own flag
     {
-      "id": "<id>", "sheet": "<the sheet item number: 1, 2, ...>", "mechanic": "<M1..M30 from catalog 03>",
+      "id": "<id>", "sheet": "<the sheet item number: 1, 2, ...>", "mechanic": "<M1..M36 from catalog 03>",
       "flag": "<the step's flag>", "site": "<site id>", "npc": "<who gives the task, or null>",
       "short": "<the goal in up to 8 words for the sidebar, ru>",
       "story": "<1–2 sentences: why it matters in the story, ru>",
@@ -106,3 +106,9 @@ Water (a pond, a stream, a lake) is a separate object `water`.
 | M28 switch arrow | `walls` |
 | M29 hot and cold | `spot` [x, z] (hidden off the road, 15–30 blocks from the step's marker) |
 | M30 animal trail | `trail` [[x, z], ...] 5–8 marks 4–7 blocks apart, leading off the road |
+| M31 trial vault | `site`, `key` (where players get the trial key: an NPC, an M33 pot, a fight) |
+| M32 sculk path | `site`, `sensors` (3–6), `start` (where it sends players back); the path's end 9+ blocks from sensors |
+| M33 smash the pots | `site`, `pots` (4–6), `find` (what the right pot holds); broken by arrows |
+| M34 bookshelf code | side quest only: `shelves` (1–3), `clue` (where the pattern is shown) |
+| M35 lamps that remember | `site`, `lamps` (3–5), `rule` (light them all, or "a button toggles its lamp and the next") |
+| M36 movement kit | `tool` (wind_charge, slime, bubble_lift, powder_snow+boots, ender_pearl, minecart), `from`, `to` |
