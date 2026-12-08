@@ -162,7 +162,10 @@ def gate_map():
     f, _ = lint()
     # story.js / structures.js are the bench's skeletons at this stage: their lines are not the map agent's to fix (it may not
     # edit them; 2026-12-07 terem r6: the skeleton NPC stood inside the camp's log, the map stage failed 3 times)
-    return e + plan_lines(f, [r"^FAIL plan land", r"^FAIL plan site \w+: (map\.js|map)"]) + [l for l in other_lines(f) if not re.match(r"FAIL (story|structures|mechanics)\.js", l)]
+    # the lake of an underwater place is map.js's (2026-12-08 sadko rerun: the map gate passed, the palace site failed twice on
+    # "map.js has water only 3 deep" - a line its agent may not fix)
+    return e + plan_lines(f, [r"^FAIL plan land", r"^FAIL plan site \w+: (map\.js|map)", UNDERWATER_MAP]) + [l for l in other_lines(f) if not re.match(r"FAIL (story|structures|mechanics)\.js", l)]
+UNDERWATER_MAP = r"^FAIL plan site \w+ \(underwater\): the plan puts it under water"
 STRUCT_PATS = [r"plan site \w+: nothing is built", r"\(M2\): no lever", r"\(M7\): \d+ of", r"\(M8\): \d+ target", r"\(M8\): target", r"plan twist: no barrier", r"plan twist: its barriers",
                r"plan finale: the change", r"plan finale: its barriers", r"plan side \w+: n |plan side \w+: \d+ of"]
 def gate_structures():
@@ -174,7 +177,7 @@ def gate_site(sid):
     if not re.search(r"export\s+function\s+build\b|export\s+const\s+build\b|\bas\s+build\b", rd(f"{SC}/site_{sid}.js")): return [f"{SC}/site_{sid}.js: no `export function build()`"]
     f, _ = lint(); x = str(PLAN["sites"][sid]["x"])
     other = lambda l: (m := re.search(r"structure at x=(-?\d+)", l)) and m.group(1) != x  # another place's build function
-    return [l for l in f if re.match(rf"FAIL plan site {sid}\b", l) or (norm(l) not in BASE and not re.search(NOT_SITE, l) and not l.startswith("FAIL plan site ") and not other(l))]
+    return [l for l in f if (re.match(rf"FAIL plan site {sid}\b", l) and not re.match(UNDERWATER_MAP, l)) or (norm(l) not in BASE and not re.search(NOT_SITE, l) and not l.startswith("FAIL plan site ") and not other(l))]
 def own_structures(f2, i=None):
     """Of the structures gate's lines, those the structures stage must fix: about structures.js or a plan line it owns, and not
     about a step that is not built yet (a later step's module, flag or fixture group is not its fault)."""
@@ -487,6 +490,7 @@ def prompt(stage, i=None):
   export const PREFABS = [prefab(...)] — только если в плане build — имя готового здания;
   export const ИМЯ = {{...}} — данные для кода шагов, если они нужны (например, координаты ступеней); шаги импортируют их из ./site_{sid}.js.
 Место выглядит так, как написано в "what" и "build" (свои блоки из world.palette, не как другие места). Под то, что нужно шагам этого места, подготовь основу: полный блок под кнопкой/рычагом, столб под мишенью, воду под ступенями, проём под дверь, кольцо арены.
+Мир читается без слов (docs/worldbuilding/08-players.md «The world tells it without words»): у места ориентир, видный с дороги (что-то высокое и светящееся: фонарный столб, костёр, башня, большое дерево); путь к месту шага освещён, тёмный вход — знак опасности; один блок — одно значение во всём мире (золото — награда/цель, треснувший камень — можно сломать).
 НЕ ставь здесь кнопки, рычаги, плиты, мишени, находки и двери/ворота с флагами — их ставит следующий этап (quests.js) по точкам плана. Если в этом месте дверь или ворота, которые игроки не должны обойти: построй ring с проёмом или crossWall(x, z0, z1) поперёк всей земли (ворота в проём поставит этап quests: crossGate с теми же x, z0, z1) — и напиши в отчёте, где проём.
 Рельеф места: node tools/worldkit/terrain.mjs addon/{ID}_bp {sid} (один раз). Другие места не трогай (их строят другие агенты): {json.dumps(others, ensure_ascii=False)}
 Проверка стенда: lint без новых FAIL и место построено (plan site {sid}).
@@ -543,6 +547,7 @@ def prompt(stage, i=None):
         return f"""{RULES}
 
 ЭТАП: постройки. Перепиши {SC}/structures.js целиком: каждое место плана выглядит так, как написано в его "what" и "build" (своя форма, свои блоки из world.palette; разные места — разные), лагерь camp. Блоки для механик — по плану:
+Мир читается без слов (docs/worldbuilding/08-players.md «The world tells it without words»): у каждого места ориентир, видный с дороги (что-то высокое и светящееся: фонарный столб, костёр, башня, большое дерево); путь к месту шага освещён, тёмный вход — знак опасности; один блок — одно значение во всём мире (золото — награда/цель, треснувший камень — можно сломать).
 - FIXTURES: ключи M2 (рычаги/плиты в точках details.points), мишени M8 (minecraft:target в details.targets от линии стрельбы, над водой или на столбах — пешком не достать), другие блоки, которые нажимают игроки; у каждого fixture свой id и group (group = обработчик, его напишет агент шага).
 - MARKERS: находки M7 (details.finds, один set на шаг) и находки побочного задания (side.finds, свой set) — в стороне от дороги, где сказано.
 - BARRIERS: дверь, которую открывает загадка (closed, openFlag = флаг шага загадки); поворот (twist.change: блоки с openFlag = twist.flag, openBlock — во что они превращаются); финал (finale.change: openFlag = его flag, openBlock — твёрдые блоки нового здания, ~blocks блоков); арены боёв с arena.closes (barrier, который закрывается за отрядом).
@@ -696,6 +701,7 @@ STAGE: the buildings of one place — «{sid}». Write {SC}/site_{sid}.js:
   export const PREFABS = [prefab(...)] — only if the plan's build is the name of a ready building;
   export const NAME = {{...}} — data for the steps' code, if they need it (e.g. the coordinates of stepping stones); steps import it from ./site_{sid}.js.
 The place looks as its "what" and "build" say (its own blocks from world.palette, not like the other places). Prepare the base for what this place's steps need: a full block under a button/lever, a pillar under a target, water under stepping stones, an opening for a door, the ring of an arena.
+The world reads without words (docs/worldbuilding/08-players.md "The world tells it without words"): the place has a landmark seen from the road (something tall and lit: a lantern post, a campfire, a tower, a big tree); the way to a step's spot is lit, a dark entrance means danger; one block means one thing in the whole world (gold = reward/goal, cracked stone = can be broken).
 Do NOT put buttons, levers, plates, targets, finds or doors/gates with flags here — the next stage (quests.js) puts them at the plan's points. If this place has a door or gate players must not walk around: build a ring with an opening or a crossWall(x, z0, z1) across the whole land (the quests stage puts the gate into the opening: crossGate with the same x, z0, z1) — and say in the report where the opening is.
 siteY() is the first air block (where players stand), not the ground block: a block at siteY() is 1 up.
 The place's terrain: node tools/worldkit/terrain.mjs addon/{ID}_bp {sid} (once). Do not touch other places (other agents build them): {json.dumps(others, ensure_ascii=False)}
@@ -753,6 +759,7 @@ FILES:
         return f"""{RULES_EN}
 
 STAGE: the buildings. Rewrite {SC}/structures.js whole: every place of the plan looks as its "what" and "build" say (its own shape, its own blocks from world.palette; different places look different), and the camp. The blocks for the mechanics follow the plan (siteY() is the first air block, where players stand: a block at siteY() is 1 up):
+The world reads without words (docs/worldbuilding/08-players.md "The world tells it without words"): every place has a landmark seen from the road (something tall and lit: a lantern post, a campfire, a tower, a big tree); the way to a step's spot is lit, a dark entrance means danger; one block means one thing in the whole world (gold = reward/goal, cracked stone = can be broken).
 - FIXTURES: the M2 keys (levers/plates at details.points), the M8 targets (minecraft:target at details.targets from the shooting line, over water or on pillars — out of reach on foot), other blocks players press; every fixture has its own id and group (group = the handler, the step's agent writes it).
 - MARKERS: the M7 finds (details.finds, one set per step) and the side quest's finds (side.finds, a set of its own) — off the road, where the plan says.
 - BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes (a barrier that closes behind the team).
