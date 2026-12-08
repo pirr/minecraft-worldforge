@@ -1032,13 +1032,15 @@ def run_stage(name, i=None):
         if back and HANDOFFS[0] < 3:
             fails, f2 = to_structures(label, name, n, i, back, gate)
             if not fails and not f2: return True
-            fails = fails + [f for f in f2 if f not in fails]
+            own = set(fails); fails = fails + [f for f in f2 if f not in fails]
             handed = True
-        else: handed = False
+        else: handed, own = False, set(fails)
         # the same FAIL lines after two attempts: a third attempt repeats the second (2026-12-08 bremen: three step attempts, 51
         # minutes, the same six lines - their cause was in structures.js). Lines a later stage cannot fix go to the structures agent
         # once; if they stay, the stage stops here instead of spending another attempt.
-        if prev is not None and set(fails) == prev:
+        # own: this stage's gate lines only - the structures gate's lines of a handoff (f2) change from try to try and hid the
+        # repeat (2026-12-08 khavro: the story gate failed 3 times on one M11 line, the third attempt ran into its 30-minute cap)
+        if prev is not None and own == prev:
             if not handed and name in ("story", "fights", "step") and HANDOFFS[0] < 3:
                 fails, f2 = to_structures(label, name, n, i, [T(f"Агент этапа {name} ({label}) дважды не смог убрать строки ниже, а постройки "
                                           "он менять не может. Если причина в твоих блоках (высота, место, проход, что под ними) — исправь блоки; "
@@ -1047,11 +1049,11 @@ def run_stage(name, i=None):
                                           "the buildings. If the cause is in your blocks (height, place, passage, what is under them), fix the blocks; "
                                           "if the cause is not in the buildings, change nothing and say so in the report.")] + fails, gate)
                 if not fails and not f2: return True
-                fails = fails + [f for f in f2 if f not in fails]
-            if set(fails) == prev:
+                own = set(fails); fails = fails + [f for f in f2 if f not in fails]
+            if own == prev:
                 log(stage=label, attempt=n, event="same fails again: stop", fails=[short(f, 300) for f in fails[:4]])
                 return False
-        prev = set(fails)
+        prev = own
         rep = f"{R}/stages/{label}-{n}/report.md"
         tried.append(T(f"- попытка {n}: ", f"- attempt {n}: ") + short(rd(rep).strip(), 700).replace("\n", " "))
     return False
