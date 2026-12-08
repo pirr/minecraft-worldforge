@@ -194,6 +194,7 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
   let m = 0;
   const RA = reachable("all"), RS = reachable("start") ?? RA;
   const R = { has: (...a) => RA.has(...a) || RS.has(...a), cols: { get: (k) => { const v = [...(RA.cols.get(k) ?? []), ...(RS.cols.get(k) ?? [])]; return v.length ? v : undefined; } } };
+  const JUMPS = [];
   readFileSync(pt, "utf8").split("\n").forEach((l, i) => {
     const code = l.replace(/#.*$/, "");
     if (/\bdbg\.sh\b[^;\n]*\s(flag|set|next|skip|win)\b|\bmc\.sh\b[^;\n]*\s(setblock|fill|give|clone|structure)\b|send-command\s+(setblock|fill|give)/.test(code)) {
@@ -202,6 +203,14 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
     for (const mm of code.matchAll(/(?:^|[;&|]\s*|\s)(walk|tpto|stand)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)/g)) {
       const [x, y, z] = [+mm[2], +mm[3], +mm[4]];
       if (R.has(x, y, z, 2)) continue;
+      // a jump: stepping stones (M11) are not walked to. A spot players can stand on, up to 4 blocks across and at most 1 up
+      // from where they walk or from a stone before it (2026-12-08 bremen: the bridge's three stones failed every gate)
+      const canStand = RA.W?.stand?.(x, y, z) || RS.W?.stand?.(x, y, z);
+      const jumpable = (xx, yy, zz) => Math.max(Math.abs(xx - x), Math.abs(zz - z)) <= 4 && y - yy <= 1 && yy - y <= 3;
+      let fromWalk = false;
+      for (let ddx = -4; ddx <= 4 && !fromWalk; ddx++) for (let ddz = -4; ddz <= 4 && !fromWalk; ddz++)
+        fromWalk = (R.cols.get(`${x + ddx},${z + ddz}`) ?? []).some((yy) => jumpable(x + ddx, yy, z + ddz));
+      if (canStand && (fromWalk || JUMPS.some(([a, b, c]) => jumpable(a, b, c)))) { JUMPS.push([x, y, z]); continue; }
       const ys = R.cols.get(`${x},${z}`);
       let near; for (let r = 1; r <= 3 && !near; r++) for (let ddx = -r; ddx <= r && !near; ddx++) for (let ddz = -r; ddz <= r && !near; ddz++) { const yy = (R.cols.get(`${x + ddx},${z + ddz}`) ?? []).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0]; if (yy !== undefined && Math.abs(yy - y) <= 3) near = `${x + ddx} ${yy} ${z + ddz}`; }
       m++; fail(`playthrough line ${i + 1}: \`${mm[1]} ${x} ${y} ${z}\` - no player can stand there and walk there from the camp${ys ? ` at y ${y} (people stand in that column at y ${[...new Set(ys)].slice(0, 3).join(", ")})` : " (it is inside a block, in the air, or cut off)"}${near ? `; the nearest spot players reach is ${near}` : ""}. Arguments are x y z (y = the height of the feet)`);
