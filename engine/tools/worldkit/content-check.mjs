@@ -544,7 +544,11 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   });
   const total = Math.round(per.reduce((a, b) => a + b, 0) + walk);
   playtime = `~${total} min (chapters ${per.join(" + ")}, walking ${Math.round(walk)})`;
-  if (total < 40) E(`story.js: estimated playing time ${playtime} is under 40 minutes - add main steps with mechanics from 03 (a twist can be a step), side quests, fight waves. Longer walks don't count as content (02 §2, §6)`);
+  // the minimum: 70% of the sheet's SIZE "~N минут" when the world folder has its SHEET.txt (pipeline/prep.sh), else 40
+  // (2026-12-08: the sheets ask ~12 minutes, the fixed 40 failed 18 of 22 final lints and builders spent their time padding)
+  const sheetMin = (() => { try { const t = readFileSync(join(dirname(dirname(pack)), "SHEET.txt"), "utf8"); const m = /^SIZE:.*?~\s*(\d+)\s*(мин|min)/im.exec(t); return m ? Number(m[1]) : null; } catch { return null; } })();
+  const need = sheetMin ? Math.max(8, Math.round(sheetMin * 0.7)) : 40;
+  if (total < need) E(`story.js: estimated playing time ${playtime} is under ${need} minutes${sheetMin ? ` (the sheet asks ~${sheetMin})` : ""} - add main steps with mechanics from 03 (a twist can be a step), side quests, fight waves. Longer walks don't count as content (02 §2, §6)`);
 
   // ── doors and gates must close a passage, not stand in an open field ──────
   // A barrier that opens with a flag or a step blocks the way until then. Walk around it on the

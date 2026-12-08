@@ -182,7 +182,8 @@ A main-quest step needs **14 or more of 20**. Below that, apply section 5 again.
 - **Feedback 2** only when a counter is on the HUD (`setFlagProgress`), and every hit gives a
   sound and particles.
 - **Length:** count real minutes. Walking 160 blocks takes 40 s, and a talk takes 20 s. A world
-  under 40 minutes needs more content (twists, side quests, a richer finale), not longer walks.
+  under 40 minutes needs more content (twists, side quests, a richer finale), not longer walks. When the
+  sheet asks a length (SIZE "~12 минут"), lint wants 70% of it instead of 40 (content-check reads SHEET.txt).
   lint estimates it (a mechanic step ≈ 1.5 min, a boss ≈ 2.5, a wave ≈ 1, a side quest 1.5–2, plus
   walking) and fails under 40. As a rule of thumb: per region 3–4 main steps with mechanics, one
   fight, two side quests.
