@@ -8,9 +8,9 @@ examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=ru
 examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=en
 examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=ru
 examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=en
-examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=en WF_REPEAT=2
-examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=ru WF_REPEAT=2
-examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=en WF_REPEAT=2
-examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=ru WF_REPEAT=2
-examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=en WF_REPEAT=2
-examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=ru WF_REPEAT=2
+examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=en
+examples/sheets/teremok.txt       terem  Terem  trm WF_PROMPT_LANG=ru
+examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=en
+examples/sheets/sadko.txt         sadko  Sadko  sdk WF_PROMPT_LANG=ru
+examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=en
+examples/sheets/khavroshechka.txt khavro Khavro khv WF_PROMPT_LANG=ru
