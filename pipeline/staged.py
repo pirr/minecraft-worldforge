@@ -255,6 +255,19 @@ def playthrough(upto):
         nxt = "done" if k is not None and k + 1 >= len(flat) else (flat[k + 1][0] if k is not None else "?")
         L.append(f"expect {nxt}")
     L.append("summary"); wr(PT, "\n".join(L) + "\n"); os.chmod(f"{S}/{PT}", 0o755)
+def pt_where(l):
+    """'FAIL playthrough line N: ...' names a line of the assembled playthrough, a file the step agent may not edit: say which
+    fragment and which of its lines it is (2026-12-08 bremen: a step agent spent its 25 minutes editing the assembled file;
+    its edits were undone and the gate failed on the same line)."""
+    m = re.match(r"FAIL playthrough line (\d+):", l)
+    if not m: return l
+    pt = rd(PT).split("\n"); n = int(m.group(1)); text = pt[n - 1].strip() if 0 < n <= len(pt) else ""
+    sid = next((mm.group(1) for x in reversed(pt[:n]) if (mm := re.match(r"# ── step (\w+)", x))), None)
+    k = next((j for j, st_ in enumerate(STEPS) if st_["id"] == sid), None)
+    if k is None: return l
+    frag = f"tools/play/{k:02d}_{sid}.sh"
+    fl = next((j + 1 for j, x in enumerate(rd(frag).split("\n")) if x.strip() == text), None)
+    return l + f"  [это строка {fl or '?'} фрагмента {frag} (`{text[:80]}`); {PT} собирает стенд из фрагментов - правь фрагмент]"
 SERVER = {"built": None}
 def server_play(upto):
     """Run the playthrough up to step `upto` on the test server: a new step file needs a restart (reload does not see new files)."""
@@ -264,7 +277,7 @@ def server_play(upto):
     # Only the "FAIL playthrough line N:" lines of that lint: the rest of its playthrough checks are about a whole script
     # (`expect done` at the end...), which the steps so far are not (2026-12-08 khavro: step 0 failed on "no expect done").
     f, _ = lint(); bad = [l for l in other_lines(f) if not_later(l, upto)]
-    f2, _ = lint(keep_pt=True); bad += [l for l in f2 if re.match(r"FAIL playthrough line \d+:", l)]
+    f2, _ = lint(keep_pt=True); bad += [pt_where(l) for l in f2 if re.match(r"FAIL playthrough line \d+:", l)]
     if bad: return bad
     h = sh(f"cat {SC}/map.js {SC}/structures.js | sha1sum")[1][:16]
     up = sh(f"docker ps --format '{{{{.Names}}}}' | grep -x mc-{ID}-test")[0] == 0
