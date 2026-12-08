@@ -47,10 +47,18 @@ mid() { awk -v v="$1" 'BEGIN { printf "%.1f", v + 0.5 }'; }
 dbgq() { "$WK/dbg.sh" -c "$C" -p "$X" "$@"; }
 step() { dbgq step | tail -1; }
 key() { local s; s=$(step); if grep -q "done true" <<<"$s"; then echo done; else grep -o "step [0-9]*\.[0-9]*" <<<"$s" | cut -d' ' -f2; fi; }
+# expect <c.s|done> or expect <c.s>..<c.s|done>: the story is at that step, or anywhere in the range (both ends included;
+# the staged builder expects a range: talk steps between two plan steps may be done by either step's fragment -
+# 2026-12-08 khavro, terem, bremen: "expected step 0.1, but it is 0.2" when the bot also did the talk that follows)
 expect() {
   local k
   k=$(key)
-  if [ "$k" = "$1" ]; then PASSES=$((PASSES + 1)); echo "PASS step is $1"; else FAILS=$((FAILS + 1)); echo "FAIL expected step $1, but it is $k ($(step))"; fi
+  if [ "$k" = "$1" ] || { [[ "$1" == *..* ]] && python3 -c '
+import sys
+v = lambda s: (1e9, 0) if s == "done" else tuple(int(x) for x in s.split("."))
+lo, hi = sys.argv[2].split("..")
+try: sys.exit(0 if v(lo) <= v(sys.argv[1]) <= v(hi) else 1)
+except ValueError: sys.exit(1)' "$k" "$1"; }; then PASSES=$((PASSES + 1)); echo "PASS step is $k (expected $1)"; else FAILS=$((FAILS + 1)); echo "FAIL expected step $1, but it is $k ($(step))"; fi
 }
 # talk <npc>: as a player does - only next to the NPC (2026-12-07 teremok: the bot talked from the porch to a frog inside
 # the closed terem; a player could never reach her and the riddle step could not be done). The NPC must be within

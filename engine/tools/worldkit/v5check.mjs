@@ -24,7 +24,8 @@ export function checkV5(pack, root, ctx, { fail, warn, ok }) {
     lines.forEach((l, i) => {
       const code = l.replace(/#.*$/, "");
       // expect and the agents' own wrappers (xexpect, expect2 ...); bash strips quotes around the id
-      for (const m of code.matchAll(/(?:^|[;&|(]\s*|\s)\w*expect\w*\s+([^\s;#)]+)/g)) ex.push([m[1].replace(/^["']|["']$/g, ""), i + 1]);
+      // `expect a..b` (a range, play.sh): both ends must be steps (or done)
+      for (const m of code.matchAll(/(?:^|[;&|(]\s*|\s)\w*expect\w*\s+([^\s;#)]+)/g)) for (const e of m[1].replace(/^["']|["']$/g, "").split("..")) ex.push([e, i + 1]);
     });
     for (const [e, ln] of ex) {
       if (e === "done" || ids.includes(e)) continue;

@@ -223,6 +223,18 @@ def story_steps():
     for ci, ch in enumerate(json.loads(o[o.index("JSON") + 4:].strip().split("\n")[0])):
         for si, s in enumerate(ch): flat.append((f"{ci}.{si}", s))
     return flat
+def after_range(i, flat):
+    """Where the story may be after plan step i's fragment: from the story step right after step i's own, up to the story step of
+    plan step i+1 (talk steps between them may be done by either fragment), or "done". One key when the two are the same."""
+    k = key_of(STEPS[i], flat)
+    if k is None: return "?"
+    lo = "done" if k + 1 >= len(flat) else flat[k + 1][0]
+    if i + 1 < len(STEPS):
+        kn = key_of(STEPS[i + 1], flat)
+        hi = flat[kn][0] if kn is not None and kn > k else lo
+    else:
+        hi = "done"
+    return lo if lo == hi else f"{lo}..{hi}"
 def key_of(ps, flat):
     for i, (k, s) in enumerate(flat):
         if ps["mechanic"] in ("M4", "M3") and s["type"] == "fight" and s.get("fight") == ps.get("details", {}).get("fight"): return i
@@ -306,8 +318,7 @@ def playthrough(upto):
         frag = rd(f"tools/play/{i:02d}_{s['id']}.sh")
         k = key_of(s, flat)
         L.append(f"# ── step {s['id']} ({s['mechanic']}) ──"); L += [l for l in frag.split("\n") if l.strip() and not l.strip().startswith(("expect", "summary", ". tools", "#!"))]
-        nxt = "done" if k is not None and k + 1 >= len(flat) else (flat[k + 1][0] if k is not None else "?")
-        L.append(f"expect {nxt}")
+        L.append(f"expect {after_range(i, flat)}")
     L.append("summary"); wr(PT, "\n".join(L) + "\n"); os.chmod(f"{S}/{PT}", 0o755)
 def pt_where(l):
     """'FAIL playthrough line N: ...' names a line of the assembled playthrough, a file the step agent may not edit: say which
@@ -596,8 +607,8 @@ map.js (готов, не менять):
         s = STEPS[i]; flat = story_steps() or []; k = key_of(s, flat)
         prev = "0.0" if i == 0 else None
         if i > 0:
-            pk = key_of(STEPS[i - 1], flat); prev = flat[pk + 1][0] if pk is not None and pk + 1 < len(flat) else "?"
-        after = "done" if k is not None and k + 1 >= len(flat) else (flat[k + 1][0] if k is not None else "?")
+            prev = after_range(i - 1, flat)
+        after = after_range(i, flat)
         need_mod = s["mechanic"] not in ("M4", "M6", "M18")
         extra = [f for f, owner in ((PLAN.get("twist", {}).get("flag"), PLAN.get("twist", {}).get("afterStep")), (((PLAN.get("finale") or {}).get("change") or {}).get("flag"), (PLAN.get("finale") or {}).get("step"))) if f and owner == s["id"]]
         fights = {k2: v for k2, v in PLAN.get("fights", {}).items() if v.get("step") == s["id"] or k2 == s.get("details", {}).get("fight") or k2 == s.get("details", {}).get("guard")}
@@ -608,7 +619,7 @@ map.js (готов, не менять):
 {"1. Напиши модуль " + SC + "/step_" + s["id"] + '.js: export function done() — true, когда игроки сделали шаг (по их действиям: нажатия, где стоят, попадания, найденные метки state().got); export const HANDLERS = {} — обработчики групп fixtures этого шага (группы из structures.js; имя группы уникально); export const TICKS = [] — функции раз в секунду; export function init() (по желанию). Пока шаг не активен (step()?.flag !== "' + s["flag"] + '"), ничего не засчитывай. Прогресс — setFlagProgress("' + s["flag"] + '", "1/3"), звук и частицы на каждый успех. Соло: если игрок один (everyone().length === 1), шаг проходим одним. Флаг шага ставит mechanics.js (его пишет стенд) по твоему done() — сам setFlag для флага шага не вызывай.' if need_mod else "1. Кода механики этому шагу не нужно (" + ("talk с choices в story.js" if s["mechanic"] in ("M6", "M18") else "бой — движок") + "); " + ("модуль " + SC + "/step_" + s["id"] + ".js нужен только для: " + ", ".join(extra) if extra else "модуль не пиши") + "."}
 {("   Этот шаг владеет флагами " + ", ".join(extra) + ": export const flags = { " + ", ".join(f'{f}: () => <условие>' for f in extra) + " } — mechanics.js поставит флаг, когда условие станет true (например, когда шаг " + s["id"] + ' сделан: hasFlag("' + s["flag"] + '") или бой выигран).') if extra else ""}
 {("   Бой-охрана " + ", ".join(fights) + ': запусти startFight("<id>") (combat.js) один раз, когда игрок подходит к охраняемому месту, пока шаг активен (запомни в mem()).') if any(v.get("trigger") == "manual" for v in fights.values()) else ""}
-2. Напиши tools/play/{i:02d}_{s['id']}.sh — действия бота за этот шаг (команды play.sh: site, walk, tpto, stand, press, talk, answer, arrow, winfight, sleep; второй бот для кооператива: tools/worldkit/bot.sh start {PORT} Bot2 и [bot] в командах). Перед твоим фрагментом сюжет на шаге {prev}, после него должен быть на {after}: если между ними есть talk-шаги, сделай и их. Без expect и summary (их добавит стенд). Играй как игрок: без dbg.sh flag/set/next/win и mc.sh setblock/fill/give; arrow — только с 8+ блоков от мишени.
+2. Напиши tools/play/{i:02d}_{s['id']}.sh — действия бота за этот шаг (команды play.sh: site, walk, tpto, stand, press, talk, answer, arrow, winfight, sleep; второй бот для кооператива: tools/worldkit/bot.sh start {PORT} Bot2 и [bot] в командах). Перед твоим фрагментом сюжет на шаге {prev}, после него должен быть на {after} («a..b» — любой шаг от a до b включительно: talk-шаги между шагами плана может сделать любой из двух фрагментов; talk уже пройденного шага ничего не ломает). Без expect и summary (их добавит стенд). Играй как игрок: без dbg.sh flag/set/next/win и mc.sh setblock/fill/give; arrow — только с 8+ блоков от мишени.
 Проверка стенда: lint, сверка с планом, затем сервер: прохождение всех шагов до этого включительно.
 
 ШАГ ПЛАНА:
@@ -808,8 +819,8 @@ story.js NOW (a sample, replace it):
         s = STEPS[i]; flat = story_steps() or []; k = key_of(s, flat)
         prev = "0.0" if i == 0 else None
         if i > 0:
-            pk = key_of(STEPS[i - 1], flat); prev = flat[pk + 1][0] if pk is not None and pk + 1 < len(flat) else "?"
-        after = "done" if k is not None and k + 1 >= len(flat) else (flat[k + 1][0] if k is not None else "?")
+            prev = after_range(i - 1, flat)
+        after = after_range(i, flat)
         need_mod = s["mechanic"] not in ("M4", "M6", "M18")
         extra = [f for f, owner in ((PLAN.get("twist", {}).get("flag"), PLAN.get("twist", {}).get("afterStep")), (((PLAN.get("finale") or {}).get("change") or {}).get("flag"), (PLAN.get("finale") or {}).get("step"))) if f and owner == s["id"]]
         fights = {k2: v for k2, v in PLAN.get("fights", {}).items() if v.get("step") == s["id"] or k2 == s.get("details", {}).get("fight") or k2 == s.get("details", {}).get("guard")}
@@ -820,7 +831,7 @@ STAGE: the step «{s['short']}» ({s['id']}, {s['mechanic']}) — number {i + 1}
 {"1. Write the module " + SC + "/step_" + s["id"] + '.js: export function done() — true when the players have done the step (by their actions: presses, where they stand, hits, found markers state().got); export const HANDLERS = {} — the handlers of the fixture groups of this step (groups from structures.js; a group name is unique); export const TICKS = [] — functions run once a second; export function init() (optional). While the step is not active (step()?.flag !== "' + s["flag"] + '"), count nothing. Progress — setFlagProgress("' + s["flag"] + '", "1/3"), a sound and particles on every success. Solo: if there is one player (everyone().length === 1), one player can do the step. mechanics.js (the bench writes it) sets the flag of the step from your done() — do not call setFlag for that flag yourself.' if need_mod else "1. This step needs no mechanic code (" + ("a talk with choices in story.js" if s["mechanic"] in ("M6", "M18") else "a fight — the engine runs it") + "); " + ("the module " + SC + "/step_" + s["id"] + ".js is needed only for: " + ", ".join(extra) if extra else "do not write a module") + "."}
 {("   This step owns the flags " + ", ".join(extra) + ": export const flags = { " + ", ".join(f'{f}: () => <condition>' for f in extra) + " } — mechanics.js sets a flag when its condition becomes true (e.g. when step " + s["id"] + ' is done: hasFlag("' + s["flag"] + '") or the fight is won).') if extra else ""}
 {("   The guard fight " + ", ".join(fights) + ': start it with startFight("<id>") (combat.js) once, when a player comes near the guarded place while the step is active (remember it in mem()).') if any(v.get("trigger") == "manual" for v in fights.values()) else ""}
-2. Write tools/play/{i:02d}_{s['id']}.sh — the bot's actions for this step (play.sh commands: site, walk, tpto, stand, press, talk, answer, arrow, winfight, sleep; a second bot for co-op: tools/worldkit/bot.sh start {PORT} Bot2 and [bot] in the commands). Before your fragment the story is at step {prev}, after it it must be at {after}: if there are talk steps between them, do them too. No expect and no summary (the bench adds them). Play like a player: no dbg.sh flag/set/next/win and no mc.sh setblock/fill/give; arrow only from 8+ blocks from the target.
+2. Write tools/play/{i:02d}_{s['id']}.sh — the bot's actions for this step (play.sh commands: site, walk, tpto, stand, press, talk, answer, arrow, winfight, sleep; a second bot for co-op: tools/worldkit/bot.sh start {PORT} Bot2 and [bot] in the commands). Before your fragment the story is at step {prev}, after it it must be at {after} ("a..b": any step from a to b, both included - talk steps between two plan steps may be done by either fragment; a talk to an NPC whose step is passed breaks nothing). No expect and no summary (the bench adds them). Play like a player: no dbg.sh flag/set/next/win and no mc.sh setblock/fill/give; arrow only from 8+ blocks from the target.
 The bench's check: lint, the comparison with the plan, then a server: the playthrough of every step up to this one.
 
 THE PLAN'S STEP:
