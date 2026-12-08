@@ -1,6 +1,7 @@
-# staged builder + review on the three sheets other than Teremok, with the fixes from the Sadko build of 2026-12-07
+# staged builder + review on the three sheets other than Teremok, with the fixes from the Sadko builds of 2026-12-07
+# done before this list (run folders in WF_RUNS): sadko 1207-2359 BUILDS (structures: a barrier players walk around, 3 attempts)
 WF_BUILDER=staged
 WF_REVIEW=1
-examples/sheets/sadko.txt         sadko  Sadko  sdk
 examples/sheets/khavroshechka.txt khavro Khavro khv
 examples/sheets/bremen.txt        bremen Bremen brm
+examples/sheets/sadko.txt         sadko  Sadko  sdk

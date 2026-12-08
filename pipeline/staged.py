@@ -204,7 +204,10 @@ def server_play(upto):
     mechanics(stubs=upto < len(STEPS) - 1); playthrough(upto)
     # with the playthrough of the steps so far: every walk/stand target must be a spot players reach (2026-12-07 sadko: five `stand`
     # targets in the air or in blocks passed every step gate and failed the final verify, where no stage fixes anything)
-    f, _ = lint(keep_pt=True); bad = [l for l in other_lines(f) if not_later(l, upto)]
+    # Only the "FAIL playthrough line N:" lines of that lint: the rest of its playthrough checks are about a whole script
+    # (`expect done` at the end...), which the steps so far are not (2026-12-08 khavro: step 0 failed on "no expect done").
+    f, _ = lint(); bad = [l for l in other_lines(f) if not_later(l, upto)]
+    f2, _ = lint(keep_pt=True); bad += [l for l in f2 if re.match(r"FAIL playthrough line \d+:", l)]
     if bad: return bad
     h = sh(f"cat {SC}/map.js {SC}/structures.js | sha1sum")[1][:16]
     up = sh(f"docker ps --format '{{{{.Names}}}}' | grep -x mc-{ID}-test")[0] == 0
