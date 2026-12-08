@@ -33,6 +33,12 @@ const engineRenamed = (cmd: string): boolean => cmd.split(/[;&|\n]+/).some((part
   if (eng.includes(dest)) return false;
   return !(dest.endsWith("/") || eng.every((e) => dest.endsWith("/" + e.split("/").pop()) || dest === e.split("/").pop()) || /^\.?\w*\/?$/.test(dest) && args.length > 2);
 });
+// 2026-12-08 sadko r5: two structures attempts read ~40K chars of plancheck.mjs / content-check.mjs to work out the checks
+// and ended at the context cap with nothing written. The checks are run, not read: their FAIL lines say what to fix.
+const CHECKS = "(content-check|plancheck|sheetcheck|planlint|lint|geocheck|v5check|switchcheck|selftest)\\.mjs";
+const CHECK_READ = new RegExp(`\\b(cat|head|tail|sed|less|more|grep|egrep|rg|awk|nl|bat|tac|cut|view|strings|od|xxd|python3?|perl)\\b[^|;&\\n]*tools/worldkit/${CHECKS}`);
+const CHECK_PATH = new RegExp(`tools/worldkit/${CHECKS}$`);
+const CHECK_WHY = "reading the checks' sources is blocked - run them (node tools/worldkit/lint.mjs addon/<id>_bp) and fix what each FAIL line says; the guide (docs/worldbuilding) explains every rule";
 const ENGINE_WHY = "reading the engine sources is blocked in this bench - tools/worldkit/API.md lists every export you can import, with its comment (grep it), and the guide explains the engine; your own files map.js, structures.js, story.js, mechanics.js are open";
 
 // a run without its own port, cache, world id or workspace is misconfigured: then every tool call is blocked
@@ -90,6 +96,7 @@ export default function (pi: ExtensionAPI) {
       const cmd = event.input.command ?? "";
       for (const [re, why] of BASH_RULES) if (re.test(cmd)) { reason = why; break; }
       if (!reason && NO_ENGINE && (ENGINE_READ.test(cmd) || engineRenamed(cmd))) reason = ENGINE_WHY;
+      if (!reason && NO_ENGINE && CHECK_READ.test(cmd)) reason = CHECK_WHY;
       if (!reason && homeEscape(cmd))
         reason = /\.cache\/worldkit/.test(cmd) && !cmd.includes(CACHE.replace(HOME, ""))
           ? `that worldkit cache belongs to other servers - this run's cache is ${CACHE} (bot log: ${CACHE}/bot-TestBot.log)`
@@ -101,6 +108,7 @@ export default function (pi: ExtensionAPI) {
       const p = (event.input as { path?: string }).path ?? "";
       if (!inside(p)) reason = `read only inside ${ROOT} or /tmp`;
       else if (NO_ENGINE && ENGINE_PATH.test(p)) reason = ENGINE_WHY;
+      else if (NO_ENGINE && CHECK_PATH.test(p)) reason = CHECK_WHY;
     }
     if (!reason) return;
     if (LOG) appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), tool: event.toolName, input: event.input, reason }) + "\n");
