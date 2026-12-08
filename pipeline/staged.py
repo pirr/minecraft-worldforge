@@ -334,6 +334,30 @@ def pt_where(l):
     fl = next((j + 1 for j, x in enumerate(rd(frag).split("\n")) if x.strip() == text), None)
     return l + T(f"  [это строка {fl or '?'} фрагмента {frag} (`{text[:80]}`); {PT} собирает стенд из фрагментов - правь фрагмент]",
                  f"  [this is line {fl or '?'} of the fragment {frag} (`{text[:80]}`); the bench assembles {PT} from the fragments - fix the fragment]")
+def snap_spots(fails):
+    """A walk/stand/tpto target players can't reach, with a reachable spot at most 2 blocks aside and 3 up or down: the bench
+    moves the fragment's line to that spot itself (2026-12-08 bremen: `stand 32 -59 -12`, nearest 31 -61 -13 - the step agent
+    spent two 12-minute attempts on it and the run stopped; khavro: `tpto 36 -60 -3`, nearest 33 -60 -6 is 3 aside: left to the agent).
+    Returns how many lines it moved."""
+    n = 0
+    pt = rd(PT).split("\n")
+    for l in fails:
+        m = re.match(r"FAIL playthrough line (\d+): `(\w+) (-?\d+) (-?\d+) (-?\d+)` - no player can stand there.*the nearest spot players reach is (-?\d+) (-?\d+) (-?\d+)", l)
+        if not m: continue
+        x, y, z, nx, ny, nz = map(int, m.groups()[2:])
+        if abs(nx - x) > 2 or abs(nz - z) > 2 or abs(ny - y) > 3: continue
+        ln = int(m.group(1)); text = pt[ln - 1].strip() if 0 < ln <= len(pt) else ""
+        sid = next((mm.group(1) for xx in reversed(pt[:ln]) if (mm := re.match(r"# ── step (\w+)", xx))), None)
+        k = next((j for j, st_ in enumerate(STEPS) if st_["id"] == sid), None)
+        if k is None or not text: continue
+        frag = f"tools/play/{k:02d}_{sid}.sh"; fl = rd(frag).split("\n")
+        new = re.sub(rf"\b{m.group(2)} {x} {y} {z}\b", f"{m.group(2)} {nx} {ny} {nz}", text)
+        hit = [j for j, xx in enumerate(fl) if xx.strip() == text]
+        if not hit or new == text: continue
+        for j in hit: fl[j] = fl[j].replace(text, new)
+        wr(frag, "\n".join(fl)); n += 1
+        log(event="snap", fragment=frag, was=text, now=new)
+    return n
 SERVER = {"built": None}
 def server_play(upto):
     """Run the playthrough up to step `upto` on the test server: a new step file needs a restart (reload does not see new files)."""
@@ -343,7 +367,9 @@ def server_play(upto):
     # Only the "FAIL playthrough line N:" lines of that lint: the rest of its playthrough checks are about a whole script
     # (`expect done` at the end...), which the steps so far are not (2026-12-08 khavro: step 0 failed on "no expect done").
     f, _ = lint(); bad = [l for l in other_lines(f) if not_later(l, upto)]
-    f2, _ = lint(keep_pt=True); bad += [pt_where(l) for l in f2 if re.match(r"FAIL playthrough line \d+:", l)]
+    f2, _ = lint(keep_pt=True)
+    if snap_spots(f2): playthrough(upto); f2, _ = lint(keep_pt=True)
+    bad += [pt_where(l) for l in f2 if re.match(r"FAIL playthrough line \d+:", l)]
     if bad: return bad
     h = sh(f"cat {SC}/map.js {SC}/structures.js | sha1sum")[1][:16]
     up = sh(f"docker ps --format '{{{{.Names}}}}' | grep -x mc-{ID}-test")[0] == 0
