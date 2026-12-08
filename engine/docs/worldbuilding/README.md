@@ -230,7 +230,8 @@ after a map or structure change: `testserver.sh start <id> --fresh` again.
 
 ## 8. Tools
 
-`new-world.sh`, `lint.mjs`, `geocheck.mjs`, `lookup.mjs` (`api`, `block`, `blocks`, `item`,
+`new-world.sh`, `lint.mjs`, `geocheck.mjs`, `terrain.mjs` (the ground around a site as a height map:
+`node tools/worldkit/terrain.mjs addon/<id>_bp <site>` - use it before you build, instead of probe scripts), `lookup.mjs` (`api`, `block`, `blocks`, `item`,
 `entity`, `effect`, `enchant`, `cmd`, `mob`, `recipe`), `testserver.sh`, `bot.sh`, `mc.sh`,
 `dbg.sh` (`step state selftest goto tp fight win press answer flag col map mobs gear reset`),
 `play.sh`, `upgrade.sh` (rewrites the engine from the template); ready-made buildings with their

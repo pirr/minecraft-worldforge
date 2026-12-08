@@ -1,5 +1,10 @@
-# staged builder + review on the three sheets other than Teremok, with the fixes from the Sadko builds of 2026-12-07
-# done before this list (run folders in WF_RUNS): sadko 1207-2359 BUILDS (structures: a barrier players walk around, 3 attempts)
+# staged builder + review on the three sheets other than Teremok, with the fixes from the builds of 2026-12-07/08
+# done before (run folders in WF_RUNS):
+#   sadko  1207-2359 BUILDS (structures: a barrier players walk around, 3 attempts)
+#   khavro 1208-0108 BUILDS (a talk answer set the key-search flag; lint rule added after)
+#   bremen 1208-0202 BUILDS (the playthrough check failed stepping stones; fixed after)
+#   sadko  1208-0332 BUILDS (structures: 3 attempts read the checks' sources / wrote probe scripts, context cap; guard + terrain.mjs after)
+# then this list:
 WF_BUILDER=staged
 WF_REVIEW=1
 examples/sheets/khavroshechka.txt khavro Khavro khv
