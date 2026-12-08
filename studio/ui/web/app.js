@@ -58,6 +58,7 @@ async function pollStatus() {
     renderStrip(lastStatus);
     if (route().page === "status") renderStatusPage(lastStatus);
     if (route().page === "jobs") renderHostNow(lastStatus);
+    if ($("#expbox")) $("#expbox").innerHTML = experimentCard(await api("/experiment").catch(() => null));
   } catch (e) {
     $("#strip").innerHTML = `<span class="pill bad">нет связи с хостом: ${esc(e.message)}</span>`;
   }
@@ -137,7 +138,8 @@ function renderStatusPage(s) {
         ${p.container ? `<div class="row" style="margin-top:8px"><button id="who">Кто онлайн?</button><button class="danger" id="pstop">Остановить сервер</button></div><div id="whoout" class="hint">${esc(lastOnline)}</div>` : ""}
       </div>
     </div>
-    <div class="card" style="margin-top:14px"><h2>Что идёт на хосте</h2>${units}${jobs ? `<h3>Задания мастерской</h3>${jobs}` : ""}</div>`;
+    <div class="card" style="margin-top:14px"><h2>Что идёт на хосте</h2>${units}${jobs ? `<h3>Задания мастерской</h3>${jobs}` : ""}</div>
+    <div id="expbox" style="margin-top:14px">${$("#expbox") ? $("#expbox").innerHTML : ""}</div>`;
   const who = $("#who");
   if (who) who.onclick = showOnline;
   const ps = $("#pstop");
@@ -350,7 +352,7 @@ async function pageJobs() {
   const [jobs, exp] = await Promise.all([api("/jobs?limit=100"), api("/experiment").catch(() => null)]);
   view().innerHTML = `<h1>Задания</h1>
     <div class="card"><h2>Сейчас на хосте</h2><div id="hostnow"><p class="muted">Загрузка…</p></div></div>
-    ${experimentCard(exp)}
+    <div id="expbox">${experimentCard(exp)}</div>
     <div class="card"><h2>Задания мастерской</h2><table><tr><th>Вид</th><th>Что</th><th>Состояние</th><th>Начато</th></tr>
     ${jobs.map(jobLine).join("") || `<tr><td colspan="4" class="muted">Заданий ещё не было.</td></tr>`}</table></div>`;
   if (lastStatus) renderHostNow(lastStatus);

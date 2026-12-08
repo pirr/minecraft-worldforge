@@ -23,6 +23,15 @@ def make_app():
     app = create_app(build_services(infra, settings))
     web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "web")
     app.mount("/", StaticFiles(directory=web, html=True), name="web")
+
+    @app.middleware("http")
+    async def revalidate(request, call_next):
+        # the page and its script are asked again each time (an unchanged file is a short 304): a browser must not keep
+        # an old app.js after the studio was updated
+        resp = await call_next(request)
+        if not request.url.path.startswith("/api"):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
     return app
 
 
