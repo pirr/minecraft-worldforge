@@ -1081,7 +1081,13 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       // the course over water first, then the one nearest to at, then the longest (2026-12-08 khavro split: three real stones over
       // the river at the step's place lost to a longer row of built posts at another place 23 blocks away, which then "cost nothing")
       const wetBy = (c) => c.some(([x, z]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => g.at(x + dx, z + dz)?.wet)) ? 1 : 0;
-      const stones = chains.filter((c) => c.length >= 3).sort((a, b) => wetBy(b) - wetBy(a) || Math.round(near(a) / 5) - Math.round(near(b) / 5) || b.length - a.length)[0];
+      // ... but a row at the step's own place (within 12 of at) first: 2026-12-08 khavro 1607 had a wet row at the bridge 30
+      // blocks away, which then failed "too high" while the step's stones at the ford were fine
+      const here = (c) => (near(c) <= 12 ? 0 : 1);
+      const stones = chains.filter((c) => c.length >= 3).sort((a, b) => here(a) - here(b) || wetBy(b) - wetBy(a) || Math.round(near(a) / 5) - Math.round(near(b) / 5) || b.length - a.length)[0];
+      // no row at the step's place: say that, not what is wrong with a row somewhere else (2026-12-08 khavro 1607: the ford at
+      // 92 -8 had no stones; lint judged posts at the bridge 30 blocks away, three agents tried to fix those and the run stopped)
+      if (stones && near(stones) > 15) return E(`${w}: no stepping stones at the step's place - the nearest row of 3+ stones is at ${stones[0].join(" ")}, ${Math.round(near(stones))} blocks from at ${s.at.join(" ")}. Build the stones over the water at the step's place in structures.js (03 M11)`);
       if (!stones) return W(`${w}: found no row of 3+ stepping stones over water or a pit within 30 blocks of at ${s.at.join(" ")} - stones flush with the ground are a path, not parkour; M11 needs 8-15 jumps over water or a pit 2+ deep (03 M11)`);
       const xs = stones.map((p) => p[0]), zs = stones.map((p) => p[1]);
       const ax = Math.max(...xs) - Math.min(...xs) >= Math.max(...zs) - Math.min(...zs) ? 0 : 1;

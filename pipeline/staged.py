@@ -976,14 +976,16 @@ def struct_diff(a, b):
 
 # "a fall from the stepping stones costs nothing": the stones and what is under them are structures.js (2026-12-07 sadko r3: the
 # story stage got the line after its handoff and could not fix it)
-HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS", r"a fall from the stepping stones costs nothing", r"too high to jump onto"]},
+HANDOFF = {"story": {"structures": [r"the arena is open", r"arena\.barrier .*not in BARRIERS", r"a fall from the stepping stones costs nothing", r"too high to jump onto", r"no stepping stones at the step's place"]},
            "fights": {"structures": [r"the arena is open"]},
            # selftest on the server: a barrier's blocks differ from its start state = structures.js builds over it (2026-12-07 terem r5)
            "step": {"structures": [r"structure at x=\d+ failed", r"fixture \w+: players can't walk to it", r"fixture \w+: target at .* is covered", r"fixture \w+: minecraft:air at .*\(want", r"marker \w+: minecraft:air at .*\(want", r"barrier \w+: expected (open|closed) at start",
                              r"a fall from the stepping stones costs nothing",
                              # stones/ledges too high above the bank: the blocks are structures.js (2026-12-08 bremen: the step agent
                              # spent 2 x 25 minutes on other y values in its playthrough fragment)
-                             r"too high to jump onto"]}}
+                             r"too high to jump onto", r"no stepping stones at the step's place",
+                             # the selftest's line of sight to a target (2026-12-08 bremen: a target behind two walls)
+                             r"fixture \w+: target at .* is not visible from where its shooter stands"]}}
 HANDOFFS = [0]
 def to_structures(label, name, n, i, back, gate):
     """Hand FAIL lines whose cause is in the buildings to the structures agent; returns (gate fails, what the handoff broke)."""
