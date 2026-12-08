@@ -77,7 +77,11 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     story = await import(join(tmp, "story.js"));
     styles = await import(join(tmp, "styles.js"));
   } catch (e) {
-    fail(`content could not be loaded in node: ${e.message}`);
+    // where it broke: the content files' frames of the stack (2026-12-08 bremen: "id.includes is not a function" alone -
+    // the agent could not tell that structures.js passed a non-string block to build.js mc())
+    const frames = String(e.stack ?? "").split("\n").map((l) => /at (?:(\S+) )?\(?.*worldcheck-[^/]+\/(\w+\.js):(\d+)/.exec(l)).filter(Boolean)
+      .slice(0, 5).map(([, fn, f, n]) => `${f}:${n}${fn ? ` (${fn})` : ""}`);
+    fail(`content could not be loaded in node: ${e.message}${frames.length ? ` - at ${frames.join(" <- ")}` : ""}`);
     return;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
