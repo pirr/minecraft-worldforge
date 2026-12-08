@@ -111,11 +111,22 @@ def handoff_broke(lint_before, i=None):
     NOT_ITS = r"nothing calls setFlag|has no HANDLERS|nothing starts|never says|formatted differently|pressing does nothing|estimated playing time"
     return f2 + [l for l in lint()[0] if norm(l) not in lint_before and (i is None or not_later(l, i)) and l not in f2
                  and not re.search(NOT_ITS, l) and not (l.startswith("FAIL plan") and not any(re.search(p, l) for p in STRUCT_PATS))]
+def plan_flags():
+    """The flags whose code the step stages write: every plan step's flag, the twist's and the finale's."""
+    fl = {st_["flag"] for st_ in STEPS}
+    fl.add((PLAN.get("twist") or {}).get("flag")); fl.add(((PLAN.get("finale") or {}).get("change") or {}).get("flag"))
+    return {f for f in fl if f}
+def orphan_flag(l):
+    """A "nothing calls setFlag" line about a flag no plan step owns: the story stage made it up, no step stage writes its
+    code (2026-12-08 khavro: story made the side quest golden_ears a flag step "ear_den"; step 0 failed on it)."""
+    m = re.search(r'nothing calls setFlag\("([\w-]+)"\)', l)
+    return bool(m) and m.group(1) not in plan_flags()
 STORY_PATS = [r"plan npc", r"no story step|no talk step|no fight step|says mechanic", r"plan steps:", r"plan fight", r"plan riddle", r"SIDE has no", r"nobody has a bow"]
 def gate_story():
     # a manual fight is started by the code of its step (steps stage, mechanics.js wiring): not the story stage's job
     # (2026-12-06 terem r1: 3 story attempts failed on "nothing starts it (startFight...)" and the run stopped)
-    f, _ = lint(); return [l for l in plan_lines(f, STORY_PATS) if not re.search(r"nothing starts it|startFight", l)] + [l for l in other_lines(f) if not re.search(r"nothing calls setFlag|has no HANDLERS|nothing starts", l)]
+    f, _ = lint(); return [l for l in plan_lines(f, STORY_PATS) if not re.search(r"nothing starts it|startFight", l)] + [l + (" [builder: this flag is no plan step's - no later stage writes code for it. Use the plan's own flags, or a step type the engine finishes by itself (a side quest's collect/talk/fight type), not type \"flag\" with a made-up flag]" if orphan_flag(l) else "")
+                                                                     for l in other_lines(f) if orphan_flag(l) or not re.search(r"nothing calls setFlag|has no HANDLERS|nothing starts", l)]
 
 # ── story step keys: which story step each plan step became ──
 def story_steps():
@@ -243,6 +254,7 @@ def not_later(l, i):
         if (PLAN.get("finale") or {}).get("step") == st_["id"]: later.add(((PLAN["finale"].get("change")) or {}).get("flag"))
     m = re.search(r'setFlag\("([\w-]+)"\)', l)
     if m and m.group(1) in later: return False
+    if orphan_flag(l): return False  # the story stage's, checked at its gate
     # a fixture group named after a plan step is that step's (2026-12-07 sadko: the riddle step's answer buttons had no handler; the
     # line was skipped until the last step, whose agent could only add an empty stub)
     g = re.search(r'group "(\w+)" has no HANDLERS\.', l)
