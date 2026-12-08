@@ -274,8 +274,17 @@ def mechanics(stubs=False):
         have = set(re.findall(r"^HANDLERS\.(\w+) =", "\n".join(L), re.M))
         for g in sorted(set(re.findall(r"fixture\(\s*[\"'`][\w-]+[\"'`]\s*,\s*[\"'`](\w+)[\"'`]", st_src)) - have):
             L.append(f"HANDLERS.{g} = () => {{}}; // stub: the step that owns group {g} is not built yet")
-    L += ["", "export function init() {"] + [f"  m_{s['id']}.init();" for s in mods if "init" in EXP[s["id"]]] + ["}", ""]
-    wr(f"{SC}/mechanics.js", "\n".join(L))
+    tail = ["", "export function init() {"] + [f"  m_{s['id']}.init();" for s in mods if "init" in EXP[s["id"]]] + ["}", ""]
+    wr(f"{SC}/mechanics.js", "\n".join(L + tail))
+    if stubs:
+        # groups the regex above cannot see: fixtures made by the agent's own helper, lever("id", "group", ...) (2026-12-08 khavro:
+        # step 0's server check failed on selftest "HANDLERS.bridge_levers missing" - a group of step 3). lint evaluates FIXTURES.
+        _, o = sh(f"WORLDKIT_MAX_PROBLEMS=2000 node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)
+        have = set(re.findall(r"^HANDLERS\.(\w+) =", "\n".join(L), re.M))
+        more = sorted(set(re.findall(r'group "(\w+)" has no HANDLERS\.', o)) - have)
+        if more:
+            L += [f"HANDLERS.{g} = () => {{}}; // stub: the step that owns group {g} is not built yet" for g in more]
+            wr(f"{SC}/mechanics.js", "\n".join(L + tail))
 
 # ── the playthrough: header + each step's fragment + expects (owned by this script) ──
 def playthrough(upto):
