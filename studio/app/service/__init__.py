@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from ..config import Settings
 from .builds import BuildsService
 from .catalog import Catalog
+from .experiments import ExperimentsService
 from .context import Ctx, Infra
 from .jobs import JobsService
 from .play import PlayService
@@ -23,6 +24,7 @@ class Services:
     builds: BuildsService
     worlds: WorldsService
     play: PlayService
+    experiments: ExperimentsService
 
     def stop_job(self, job_id: str):
         """Stop a running job of the studio (never someone else's unit)."""
@@ -46,7 +48,7 @@ def build_services(infra: Infra, settings: Settings) -> Services:
     worlds = WorldsService(ctx, catalog)
     status.worlds, status.builds = worlds, builds
     play = PlayService(ctx, status, jobs, worlds)
-    return Services(status, jobs, catalog, sheets, builds, worlds, play)
+    return Services(status, jobs, catalog, sheets, builds, worlds, play, ExperimentsService(ctx))
 
 
 __all__ = ["Services", "build_services", "Infra", "Ctx"]

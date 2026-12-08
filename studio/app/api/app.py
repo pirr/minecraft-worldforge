@@ -82,6 +82,12 @@ def create_api(svc: Services) -> APIRouter:
     def build_progress(job_id: str):
         return j(svc.builds.progress(job_id))
 
+    # ── the experiment queue (./wf queue): its builds and the experiments waiting after it ──
+    @r.get("/experiment")
+    def experiment():
+        e = svc.experiments.current()
+        return j(e) if e else None
+
     # ── jobs ──
     @r.get("/jobs")
     def jobs(kind: Optional[str] = None, limit: int = 50):

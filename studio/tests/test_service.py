@@ -443,3 +443,35 @@ def test_play_lan_note():
     assert lan_note(log) == ". остановлен mc-sifstep-test: он занимал поиск по сети (вернуть: docker start mc-sifstep-test)"
     assert "сборка закончит проверку" in lan_note("warning: LAN discovery is held by mc-sadko-test, the test server of the running build - ...")
     assert lan_note("play server mc-x-test is up") == ""
+
+
+def test_experiment_queue_builds_and_waiting(w):
+    """The "queue" job's experiment: plan lines from `queue.sh <name> --dry`, the builds made so far from run-info.json."""
+    import json, os, time
+    from app.infra import ShellResult
+    since = time.mktime((2026, 12, 8, 17, 50, 0, 0, 0, -1))
+    w.units.run_unit("queue", description="/x/worldforge-exp/pipeline/queue.sh prompt-lang", since=since)
+    dry = ("experiment prompt-lang: 3 builds, code abc\n"
+           "  1. examples/sheets/teremok.txt terem Terem trm  WF_BUILDER=single WF_PROMPT_LANG=ru WF_REPEAT=1\n"
+           "  2. examples/sheets/teremok.txt terem Terem trm  WF_BUILDER=single WF_PROMPT_LANG=en WF_REPEAT=1\n"
+           "  3. examples/sheets/sadko.txt sadko Sadko sdk  WF_BUILDER=single WF_PROMPT_LANG=ru WF_REPEAT=1\n")
+    w.shell.handlers.append((lambda a: a[0].endswith("queue.sh") and a[-1] == "--dry", lambda a, e: ShellResult(0, dry)))
+    w.make_run("1208-1753-world-terem", verdict="PASS", tar=False)
+    w.write("runs/1208-1753-world-terem/run-info.json", json.dumps({"experiment": "prompt-lang"}))
+    w.make_run("1208-1931-world-terem", verdict=None, tar=False)
+    w.write("runs/1208-1931-world-terem/run-info.json", json.dumps({"experiment": "prompt-lang"}))
+    w.make_run("1208-1733-world-sadko", verdict="BUILDS", tar=False)          # before the queue: another experiment
+    w.write("runs/1208-1733-world-sadko/run-info.json", json.dumps({"experiment": "staged-split-sheets"}))
+    os.makedirs(w.settings.jobs_dir, exist_ok=True)
+    with open(os.path.join(w.settings.jobs_dir, "queue.next"), "w") as f:
+        f.write("# after prompt-lang\nwordless\n")
+    e = w.svc.experiments.current()
+    assert e.name == "prompt-lang" and e.running and e.next == ["wordless"]
+    assert [(b.n, b.sheet, b.state, b.verdict, b.run_dir) for b in e.builds] == [
+        (1, "teremok.txt", "done", "PASS", "1208-1753-world-terem"),
+        (2, "teremok.txt", "running", "", "1208-1931-world-terem"),
+        (3, "sadko.txt", "waiting", "", "")]
+    assert e.builds[1].settings == "WF_BUILDER=single WF_PROMPT_LANG=en"
+    w.units.finish("queue")                       # no queue job, only the waiting list
+    e = w.svc.experiments.current()
+    assert e.name == "" and e.next == ["wordless"]

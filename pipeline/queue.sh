@@ -67,6 +67,9 @@ if [ -n "$SJ" ] && [ "$(realpath -m "$SJ")" != "$(realpath -m "$WF_HOME/jobs")" 
   fi
 fi
 
+# <jobs>/queue.next: experiments waiting after this one (the studio lists them); this one is not waiting any more
+for q in "$WF_HOME/jobs/queue.next" ${SJ:+"$SJ/queue.next"}; do [ -f "$q" ] && sed -i "/^$EXP\$/d" "$q"; done
+
 LOG=$WF_LOGS/queue-$EXP.log; ok=0; fail=0
 for j in "${JOBS[@]}"; do
   IFS=$'\t' read -r n env sheet id name pfx <<<"$j"

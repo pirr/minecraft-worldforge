@@ -290,6 +290,27 @@ class OnlinePlayers:
     known: bool = True         # False when the server did not answer
 
 
+@dataclass
+class ExperimentBuild:
+    n: int
+    sheet: str                        # the sheet's file name, e.g. koschei.txt
+    world_id: str
+    settings: str = ""                # the plan line's VAR=value settings
+    state: str = "waiting"            # waiting / running / done / not run
+    verdict: str = ""                 # done: PASS, BUILDS, BROKEN...
+    run_dir: str = ""
+
+
+@dataclass
+class Experiment:
+    """The experiment of the "queue" job (./wf queue, pipeline/queue.sh) and the ones waiting after it."""
+    name: str = ""
+    running: bool = False
+    since: Optional[float] = None
+    builds: list[ExperimentBuild] = field(default_factory=list)
+    next: list[str] = field(default_factory=list)
+
+
 def to_dict(obj: Any) -> Any:
     """Dataclass → JSON-ready dict (enums as their values)."""
     if hasattr(obj, "__dataclass_fields__"):

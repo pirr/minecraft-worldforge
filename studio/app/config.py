@@ -16,6 +16,7 @@ class Settings:
     runs: str = ""                             # <repo>/runs (default: <bench>/runs, for tests)
     sheets: str = ""                           # <repo>/sheets (default: <bench>/sheets-user, for tests)
     logs: str = ""                             # <WF_HOME>/logs: job logs (the same files ./wf log follows)
+    jobs: str = ""                             # <WF_HOME>/jobs: pipeline/lib/bg.sh job state (default: <data>/jobs, for tests)
     play_port: int = 19742
     min_mem_model_mb: int = 0                  # free RAM wanted before a sheet/build starts (0 = no check; set for a local model)
     min_mem_play_mb: int = 1500                # play-world.sh refuses below this
@@ -46,6 +47,10 @@ class Settings:
         return os.path.join(self.data, "uploads")
 
     @property
+    def jobs_dir(self) -> str:
+        return self.jobs or os.path.join(self.data, "jobs")
+
+    @property
     def jobs_file(self) -> str:
         return os.path.join(self.data, "jobs.json")
 
@@ -55,6 +60,6 @@ class Settings:
         import wfenv  # noqa: E402  loads .env into os.environ
         e = os.environ
         return cls(bench=wfenv.PIPELINE, data=os.path.join(wfenv.HOME, "studio"), runs=wfenv.RUNS, sheets=wfenv.SHEETS,
-                   logs=os.path.join(wfenv.HOME, "logs"), play_port=int(e.get("WF_PLAY_PORT", 19742)),
+                   logs=os.path.join(wfenv.HOME, "logs"), jobs=os.path.join(wfenv.HOME, "jobs"), play_port=int(e.get("WF_PLAY_PORT", 19742)),
                    min_mem_model_mb=int(e.get("WF_MIN_FREE_MB", 0)),
                    model_label=f"{e.get('WF_PROVIDER', '?')}: {wfenv.MODEL_BUILDER or 'не настроена'}")

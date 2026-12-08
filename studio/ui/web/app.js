@@ -330,10 +330,27 @@ async function pageBuild(sheet) {
   };
 }
 
+// the experiment queue (./wf queue): every build of its plan, and the experiments waiting after it
+const EXP_STATE_RU = { waiting: "ждёт", running: "идёт", done: "готово", "not run": "не запускалась" };
+function experimentCard(e) {
+  if (!e) return "";
+  const rows = (e.builds || []).map((b) => `<tr><td>${b.n}</td><td class="mono">${esc(b.sheet)}</td>
+    <td><span class="badge ${b.state === "done" ? esc(b.verdict) : b.state === "running" ? "running" : ""}">${b.state === "done" ? esc(b.verdict) : EXP_STATE_RU[b.state] || esc(b.state)}</span></td>
+    <td>${b.run_dir ? `<a class="mono" href="#/world/${encodeURIComponent(b.run_dir)}">${esc(b.run_dir)}</a>` : ""}</td>
+    <td class="muted mono">${esc(b.settings)}</td></tr>`).join("");
+  const done = (e.builds || []).filter((b) => b.state === "done").length;
+  return `<div class="card"><h2>Очередь эксперимента</h2>
+    ${e.name ? `<p><b>${esc(e.name)}</b> — ${e.running ? "идёт" : "закончен"}, готово ${done} из ${(e.builds || []).length}${e.since ? `, начат ${fmtTime(e.since)}` : ""}</p>
+      <table><tr><th>№</th><th>Лист</th><th>Состояние</th><th>Мир</th><th>Настройки</th></tr>${rows}</table>` : ""}
+    ${e.next && e.next.length ? `<h3>Ждут после него</h3><ol>${e.next.map((n) => `<li class="mono">${esc(n)}</li>`).join("")}</ol>` : ""}
+    <div class="hint">Эксперименты запускаются из терминала (./wf queue); мастерская их показывает, но не останавливает.</div></div>`;
+}
+
 async function pageJobs() {
-  const jobs = await api("/jobs?limit=100");
+  const [jobs, exp] = await Promise.all([api("/jobs?limit=100"), api("/experiment").catch(() => null)]);
   view().innerHTML = `<h1>Задания</h1>
     <div class="card"><h2>Сейчас на хосте</h2><div id="hostnow"><p class="muted">Загрузка…</p></div></div>
+    ${experimentCard(exp)}
     <div class="card"><h2>Задания мастерской</h2><table><tr><th>Вид</th><th>Что</th><th>Состояние</th><th>Начато</th></tr>
     ${jobs.map(jobLine).join("") || `<tr><td colspan="4" class="muted">Заданий ещё не было.</td></tr>`}</table></div>`;
   if (lastStatus) renderHostNow(lastStatus);
