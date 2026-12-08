@@ -173,7 +173,10 @@ async function selfTest() {
       ok(got === b.closed, `barrier ${k}: expected ${b.closed ? "closed" : "open"} at start`);
     }
     for (const m of MARKERS) if (inside(m.x)) ok(id(m) === m.block, `marker ${m.id}: ${id(m)} at ${m.x} ${m.y} ${m.z} (want ${m.block})`);
-    for (const f of FIXTURES) if (inside(f.x)) ok(id(f) === f.block, `fixture ${f.id}: ${id(f)} at ${f.x} ${f.y} ${f.z} (want ${f.block})`);
+    // a block that hangs on another (frame, button, lever, torch, ladder...) is not placed at all without its support: say so
+    // (2026-12-09 wordless koschei: "minecraft:air at 51 -58 -24 (want minecraft:glow_frame)" and nothing about why)
+    const HANGS = /frame|button|lever|torch|ladder|vine|sign|banner|tripwire_hook|lantern|bell|pointed_dripstone|amethyst_cluster|bud/;
+    for (const f of FIXTURES) if (inside(f.x)) ok(id(f) === f.block, `fixture ${f.id}: ${id(f)} at ${f.x} ${f.y} ${f.z} (want ${f.block})${id(f) === "minecraft:air" && HANGS.test(f.block) ? ` - ${f.block} hangs on a neighbouring block and is not placed without one: put a full solid block on the side it faces away from (its facing_direction/attachment state), or a block under it` : ""}`);
     // a target is hit by arrows: nothing may stand on it (2026-12-07 terem: a fence post was built over a target on lower ground,
     // every arrow stuck in the fence; play.sh arrow drops its arrow from 28 blocks straight above the target)
     for (const f of FIXTURES) {
