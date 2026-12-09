@@ -10,12 +10,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 CACHE=${WORLDKIT_CACHE:-$HOME/.cache/worldkit}
-BIN=$CACHE/expbot
 mkdir -p "$CACHE"
+# the binary is named by its sources: a changed tools/expbot (2026-12-09: gophertunnel v1.64.0 for BDS 1.26.70 - the old
+# cached binary said "client outdated" to the new server, and every playthrough failed on "bot did not join") builds anew
+SRC_ID=$(cat tools/expbot/go.mod tools/expbot/go.sum tools/expbot/*.go 2>/dev/null | sha1sum | cut -c1-10)
+BIN=$CACHE/expbot-$SRC_ID
 
 build() {
   [ -x "$BIN" ] && return 0
-  echo "building the bot (first time only, needs Docker and internet)..."
+  echo "building the bot (once per version of tools/expbot, needs Docker and internet)..."
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/gopath -e GOFLAGS=-buildvcs=false \
     -v "$(pwd)/tools/expbot:/src:ro" -w /src golang:1.25 sh -c 'go build -o /tmp/expbot . && cat /tmp/expbot' >"$BIN.tmp"
   mv "$BIN.tmp" "$BIN"
