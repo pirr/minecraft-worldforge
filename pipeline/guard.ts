@@ -35,10 +35,32 @@ const engineRenamed = (cmd: string): boolean => cmd.split(/[;&|\n]+/).some((part
 });
 // 2026-12-08 sadko r5: two structures attempts read ~40K chars of plancheck.mjs / content-check.mjs to work out the checks
 // and ended at the context cap with nothing written. The checks are run, not read: their FAIL lines say what to fix.
-const CHECKS = "(content-check|plancheck|sheetcheck|planlint|lint|geocheck|v5check|switchcheck|selftest)\\.mjs";
+const CHECKS = "(content-check|plancheck|sheetcheck|planlint|lint|geocheck|v5check|switchcheck|selftest|quality)\\.mjs";
 const CHECK_READ = new RegExp(`\\b(cat|head|tail|sed|less|more|grep|egrep|rg|awk|nl|bat|tac|cut|view|strings|od|xxd|python3?|perl)\\b[^|;&\\n]*tools/worldkit/${CHECKS}`);
 const CHECK_PATH = new RegExp(`tools/worldkit/${CHECKS}$`);
 const CHECK_WHY = "reading the checks' sources is blocked - run them (node tools/worldkit/lint.mjs addon/<id>_bp) and fix what each FAIL line says; the guide (docs/worldbuilding) explains every rule";
+// 2026-12-09 (stability plan, phase 0): writing the engine is blocked in every run, not only reading it - an edited engine file
+// fails the final lint ("engine files differ") after the whole build; the write is stopped where it happens instead.
+// Bash: an in-place edit (sed -i, perl -i), a redirect or tee into an engine file, truncate/rm, or cp/mv/ln/install onto one.
+// Copies of the pack under /tmp (probes) are the agent's own and stay editable.
+const ENGINE_FILE = new RegExp(`(^|/)(scripts/${ENGINE}$|tools/worldkit/template(/|$))`);
+const isEngineTarget = (w: string): boolean => {
+  const p = w.replace(/^['"]|['"]$/g, "");
+  return ENGINE_FILE.test(p) && !resolve(ROOT, p).startsWith("/tmp/");
+};
+export const engineWrite = (cmd: string): boolean => cmd.split(/[;&|\n]+|&&|\|\|/).some((part) => {
+  const redir = [...part.matchAll(/>>?\s*(\S+)/g)].map((m) => m[1]);
+  if (redir.some(isEngineTarget)) return true;
+  const t = part.trim().split(/\s+/);
+  const i = t.findIndex((w) => /^(sed|perl|tee|truncate|rm|unlink|shred|cp|mv|ln|install|rsync)$/.test(w));
+  if (i < 0) return false;
+  const opts = t.slice(i + 1).filter((w) => w.startsWith("-"));
+  const args = t.slice(i + 1).filter((w) => !w.startsWith("-") && !w.startsWith(">"));
+  if (/^(sed|perl)$/.test(t[i])) return opts.some((o) => /^-[a-zA-Z]*i/.test(o) || o.startsWith("--in-place")) && args.some(isEngineTarget);
+  if (/^(cp|mv|ln|install|rsync)$/.test(t[i])) return args.length >= 2 && isEngineTarget(args[args.length - 1]);
+  return args.some(isEngineTarget);
+});
+const ENGINE_WRITE_WHY = "the engine files (scripts/build.js, util.js, main.js ... and tools/worldkit/template) are never edited - an edited one fails the final check. Put your code in mechanics.js (or your stage's own file) and your data in map.js, structures.js, story.js; tools/worldkit/API.md lists what you can import";
 const ENGINE_WHY = "reading the engine sources is blocked in this bench - tools/worldkit/API.md lists every export you can import, with its comment (grep it), and the guide explains the engine; your own files map.js, structures.js, story.js, mechanics.js are open";
 
 // a run without its own port, cache, world id or workspace is misconfigured: then every tool call is blocked
@@ -131,6 +153,7 @@ export default function (pi: ExtensionAPI) {
     else if (isToolCallEventType("bash", event)) {
       const cmd = event.input.command ?? "";
       for (const [re, why] of BASH_RULES) if (re.test(cmd)) { reason = why; break; }
+      if (!reason && engineWrite(cmd)) reason = ENGINE_WRITE_WHY;
       if (!reason && NO_ENGINE && (ENGINE_READ.test(cmd) || engineRenamed(cmd))) reason = ENGINE_WHY;
       if (!reason && NO_ENGINE && CHECK_READ.test(cmd)) reason = CHECK_WHY;
       if (!reason && homeEscape(cmd))
@@ -140,6 +163,7 @@ export default function (pi: ExtensionAPI) {
     } else if (isToolCallEventType("write", event) || isToolCallEventType("edit", event)) {
       const p = (event.input as { path?: string }).path ?? "";
       if (!inside(p)) reason = `writes only inside ${ROOT} or /tmp`;
+      else if (isEngineTarget(p)) reason = ENGINE_WRITE_WHY;
     } else if (isToolCallEventType("read", event)) {
       const p = (event.input as { path?: string }).path ?? "";
       if (!inside(p)) reason = `read only inside ${ROOT} or /tmp`;
