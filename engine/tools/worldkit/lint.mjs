@@ -114,6 +114,11 @@ for (const f of files)
 for (const f of files)
   for (const m of stripComments(src[f]).matchAll(/spawnParticle\(\s*[^,()]+,\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d+(?:\.\d+)?)\s*\)/g))
     fail(`${f}: \`${m[0]}\` - the third argument of spawnParticle is a MolangVariableMap, not a count: it throws "Native type conversion failed" every time and the code after it does not run. Drop it (one call = one burst), or call it in a loop for more`);
+// getComponents() takes no argument: getComponents("inventory") throws "Incorrect number of arguments to function. Expected 0,
+// received 1" (2026-12-09 wordless morozko: the snow trail's handler stopped on it in the playthrough; getComponent is the one)
+for (const f of files)
+  for (const m of stripComments(src[f]).matchAll(/\.getComponents\?*\.?\(\s*[^)\s]/g))
+    fail(`${f}: \`${m[0]}...)\` - getComponents() takes no argument (it throws "Incorrect number of arguments to function. Expected 0, received 1"); for one component use getComponent("inventory")`);
 
 // 4. Script API names
 const apiDir = join(ROOT, "docs/worldbuilding/reference/api");

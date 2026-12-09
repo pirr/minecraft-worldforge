@@ -277,8 +277,10 @@ def mechanics(stubs=False):
     for s in mods:
         src = rd(f"{SC}/step_{s['id']}.js")
         groups = set(re.findall(r"HANDLERS\s*\.\s*(\w+)\s*=", src)) | set(re.findall(r"HANDLERS\s*\[\s*[\"'](\w+)[\"']\s*\]\s*=", src))
-        lit = re.search(r"export\s+const\s+HANDLERS\s*=\s*\{([\s\S]*?)\n\};", src)
-        if lit: groups |= set(re.findall(r"^\s*(\w+)\s*[:(]", lit.group(1), re.M))
+        # an object literal only: `export const HANDLERS = {};` must not reach the next "\n};" in the file (2026-12-09 wordless
+        # morozko: it did, and mechanics.js wired HANDLERS.for / .if / .String / .sound from the module's code)
+        lit = re.search(r"export\s+const\s+HANDLERS\s*=\s*\{(?!\s*\})([\s\S]*?)\n\};", src)
+        if lit: groups |= set(re.findall(r"^  (\w+)\s*(?::|\([^)]*\)\s*\{)", lit.group(1), re.M)) - {"if", "for", "while", "switch", "catch", "return", "function"}
         # only what the module exports: lint fails a reference to a name a module does not export (2026-12-06 dry run: m_most.init)
         ex = lambda n: re.search(rf"export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+{n}\b|export\s*\{{[^}}]*\b{n}\b", src) is not None
         EXP[s["id"]] = {n for n in ("init", "TICKS", "done", "flags", "HANDLERS") if ex(n)}
