@@ -26,6 +26,10 @@ echo "run folder: $R"; [ -n "${WF_RUN_DIR_FILE:-}" ] && echo "$R" >"$WF_RUN_DIR_
 # phases: on the terminal/log and in the run (the studio shows them for builds it did not start)
 mark() { echo "== $(date '+%T') $*" | tee -a "$R/phases.txt"; }
 wf_run_info "$R" "$SHEET"
+# the engine of this run: a snapshot taken now; the workspace, the stages and score.sh all use it, so an engine commit (or an
+# uncommitted edit) in this tree during the run changes neither the build nor its check (2026-12-09: morozko 1209-0622 and
+# koschei 1209-0249 failed "engine files differ" because score.sh compared with a template changed during the run)
+wf_engine_snapshot "$R" || { echo "could not snapshot the engine"; exit 1; }
 # the agent's model list follows this build's settings (a queue line may change the model, the URL or the context)
 python3 "$P/lib/gen-models.py" >/dev/null || { echo "could not write the model list"; exit 1; }
 wf_llm_start || { echo "the model server did not start"; exit 1; }

@@ -17,7 +17,7 @@ if [ -f "$WF_ROOT/.env" ]; then
 fi
 export WF_ROOT
 export WF_HOME=${WF_HOME:-$WF_ROOT/.wf}                 # pi install, workspaces, caches, job state
-export WF_ENGINE=$WF_ROOT/engine                         # the clean engine + guide + worldkit (never edited by agents)
+export WF_ENGINE=${WF_ENGINE:-$WF_ROOT/engine}            # the clean engine + guide + worldkit (never edited by agents); a build points it at its snapshot
 export WF_PIPELINE=$WF_ROOT/pipeline
 export WF_RUNS=${WF_RUNS:-$WF_ROOT/runs}                 # one folder per build: plan, transcripts, verdict, world.tar.gz
 export WF_SHEETS=${WF_SHEETS:-$WF_ROOT/sheets}           # your scenario sheets
@@ -78,6 +78,15 @@ wf_rm() {
     [ -e "$d" ] || continue
     rm -rf "$d" 2>/dev/null || docker run --rm -v "$(dirname "$d"):/p" alpine rm -rf "/p/$(basename "$d")"
   done
+}
+
+# copy engine/ to $WF_HOME/work/engine and point WF_ENGINE there for the rest of the run; the run gets the snapshot's
+# fingerprint (engine-sha.txt) so two runs can be told to have used the same engine. One build at a time per copy (the lock).
+wf_engine_snapshot() {  # $1 = run folder
+  local snap=$WF_HOME/work/engine
+  wf_rm "$snap"; mkdir -p "$snap" && cp -a "$WF_ROOT/engine/." "$snap/" || return 1
+  export WF_ENGINE=$snap
+  ( cd "$snap" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16 ) >"$1/engine-sha.txt"
 }
 
 # a fresh workspace = a copy of engine/ (reference data included); $1 = target folder
