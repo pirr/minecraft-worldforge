@@ -62,9 +62,9 @@ hints() {  # stdin: selftest / playthrough output
 stage lint
 out=$(node tools/worldkit/lint.mjs "$P" 2>&1); echo "$out" | grep -v '^ok '
 n=$(echo "$out" | grep -o '[0-9]* failure(s)' | grep -o '^[0-9]*'); n=${n:-99}
-allowed=$(echo "$out" | grep -c '^FAIL.*under 40 minutes')
-[ $((n - allowed)) -eq 0 ] || fail "lint - fix every FAIL line above (the 'under 40 minutes' one is allowed)"
-echo "lint OK (allowed failures: $allowed)"
+# QUALITY lines (texts, riddle style, tuning - quality.mjs) are not failures; they are scored, not gated
+[ "$n" -eq 0 ] || fail "lint - fix every FAIL line above (QUALITY lines are worth fixing but do not block)"
+echo "lint OK ($(echo "$out" | grep -o '[0-9]* quality issue(s)' || echo '0 quality issue(s)'))"
 
 stage geocheck
 out=$(node tools/worldkit/geocheck.mjs "$P" 2>&1); echo "$out" | grep -v '^ok' | tail -15

@@ -3,6 +3,7 @@
 // "builds" every structure into a list instead of the world, and checks what would only show up
 // on a server, or not at all: wrong ids, broken story links, gates that never open, blocks that
 // would be lost outside the loaded slice, quest blocks buried in the ground.
+import { isQuality } from "./quality.mjs";
 import { readFileSync, readdirSync, copyFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -1508,7 +1509,8 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   inspect?.({ geo, rec, st, story, gridOf, flood, nearCell, lastWriteAt, idOf, bare, walker3D, prefabBoxes });
   return finish();
   function finish() {
-    const uniq = [...new Set(errs)];
+    // blocking problems first: the cap must not hide one behind quality lines (quality.mjs)
+    const uniq = [...new Set(errs)].sort((a, b) => isQuality(a) - isQuality(b));
     // WORLDKIT_MAX_PROBLEMS: the staged builder wants every line (2026-12-07 sadko: 57 lines, 40 of them "no HANDLERS" the
     // structures gate skips; the agent saw only "... and 17 more" and the stage could not pass)
     const cap = +process.env.WORLDKIT_MAX_PROBLEMS || 40;

@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ENGINE_FILES, CONTENT_FILES, engineText } from "./template.mjs";
 import { checkContent } from "./content-check.mjs";
+import { isQuality } from "./quality.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const pack = process.argv[2] && resolve(process.argv[2]);
@@ -32,7 +33,9 @@ if (!pack || !existsSync(join(pack, "manifest.json"))) {
 }
 let fails = 0;
 let warns = 0;
-const fail = (m) => (fails++, console.log(`FAIL ${m}`));
+let quals = 0;
+// a QUALITY problem (quality.mjs: texts, riddle style, tuning) is reported, scored, and does not fail lint
+const fail = (m) => (isQuality(m) ? (quals++, console.log(`QUALITY ${m}`)) : (fails++, console.log(`FAIL ${m}`)));
 const warn = (m) => (warns++, console.log(`warn ${m}`));
 const ok = (m) => console.log(`ok   ${m}`);
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
@@ -284,5 +287,5 @@ try {
   warn("could not read docker compose config");
 }
 
-console.log(`\n${fails} failure(s), ${warns} warning(s)`);
+console.log(`\n${fails} failure(s), ${warns} warning(s), ${quals} quality issue(s)`);
 process.exit(fails ? 1 : 0);

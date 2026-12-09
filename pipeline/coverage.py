@@ -66,6 +66,9 @@ chk = {
     "lint_failures": len(fails) if cov["pack_created"] else None,
     "lint_fail_lines": fails[:8],
     "lint_warnings": len([l for l in lint.splitlines() if l.startswith("warn")]),
+    # QUALITY lines (engine tools/worldkit/quality.mjs: texts, riddle style, tuning) - scored here, not part of the verdict
+    "quality_issues": len([l for l in lint.splitlines() if l.startswith("QUALITY")]),
+    "quality_lines": [l for l in lint.splitlines() if l.startswith("QUALITY")][:8],
     "est_minutes": int(est.group(1)) if est else None,
     "geocheck_ok": "no problems" in sec("geocheck"),
     "server_built": "ready, join port" in sec("testserver"),

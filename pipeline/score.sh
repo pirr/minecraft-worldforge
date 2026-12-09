@@ -24,7 +24,7 @@ if [ -f PLAN.json ] && [ -n "${PLAN_SRC:-}" ]; then
 fi
 [ -d $B ] && node tools/worldkit/lint.mjs $B >"$R/lint-final.txt" 2>&1
 {
-h lint; if [ -d $B ]; then node tools/worldkit/lint.mjs $B 2>&1 | grep -E '^(FAIL|warn|note)|failure'; else echo "no pack"; fi
+h lint; if [ -d $B ]; then node tools/worldkit/lint.mjs $B 2>&1 | grep -E '^(FAIL|QUALITY|warn|note)|failure'; else echo "no pack"; fi
 h geocheck; [ -d $B ] && node tools/worldkit/geocheck.mjs $B 2>&1 | grep -v '^ok' | tail -12
 h lines; wc -l $B/scripts/{map,structures,story,mechanics}.js "tools/$ID-playthrough.sh" 2>&1 | tail -6
 h testserver; if [ -d $B ]; then

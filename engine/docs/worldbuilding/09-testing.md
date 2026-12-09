@@ -9,7 +9,9 @@ All tools are in `tools/worldkit/` (overview: `tools/worldkit/README.md`).
 node tools/worldkit/lint.mjs addon/<id>_bp        # engine untouched, content links, ids, structures dry run
 node tools/worldkit/geocheck.mjs addon/<id>_bp    # every road, stair, tunnel, river crossing: no step over 1 block
 ```
-Both must end with `0 failure(s)` / `no problems`. lint checks, among other things: every
+Both must end with `0 failure(s)` / `no problems`. Lines marked `QUALITY` (texts, riddle style, the playing
+time, tuning of fights and stones) do not count as failures: fix them when you can, they lower the world's score but
+do not stop it. lint checks, among other things: every
 NPC, camp, fight, reward, barrier and gate a step names exists; every gate opens; no step points
 into a land that is still locked; every block, item, mob, enchantment id and block state is real
 (with a suggestion when it is not); every structure places its blocks inside its loaded slice;
