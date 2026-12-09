@@ -9,9 +9,13 @@ import { bossAttach, bossDetach, bossPhase } from "./bossmoves.js";
 
 const live = {}; // fight id -> runtime state
 const doneFns = []; // every listener of a won fight (the campaign's first: it marks the fight and finishes its step)
-/** Adds fn(id, players) to the listeners of a won fight. Each listener runs (2026-12-09 sadko: a world's own
- * onFightDone replaced the campaign's, the fight step never finished). */
-export const onFightDone = (fn) => void doneFns.push(fn);
+/** Adds a listener of a won fight: onFightDone(fn) - fn(id, players) for every fight; onFightDone("id", fn) - fn(players) for
+ * that fight only. Every listener runs (2026-12-09 sadko and khavro: a world's own onFightDone - khavro's in the per-fight
+ * form - replaced the campaign's, and the fight steps never finished). */
+export function onFightDone(a, b) {
+  if (typeof a === "function") doneFns.push(a);
+  else if (typeof a === "string" && typeof b === "function") doneFns.push((id, players) => id === a && b(players));
+}
 
 const AIRLIKE = new Set(["minecraft:air", "minecraft:water", "minecraft:short_grass", "minecraft:fern", "minecraft:snow_layer", "minecraft:waterlily", "minecraft:deadbush", "minecraft:web"]);
 

@@ -77,7 +77,7 @@ use a `flag` step + MARKERS + a TICK that counts `state().got` (recipe: `node to
 
 ## combat.js - fights (startFight for trigger "manual", isActive, onFightDone)
 
-- `onFightDone(fn)` - Adds fn(id, players) to the listeners of a won fight; every listener runs (the campaign's marks the fight and finishes its step).
+- `onFightDone(fn)` or `onFightDone("id", fn)` - Adds a listener of a won fight: fn(id, players) for every fight, or fn(players) for that fight only; every listener runs (the campaign's marks the fight and finishes its step).
 - `spawnMob(spec, loc, tag = "tpl_mob")`
 - `spawnGroup(specs, points, nPlayers, tag)`
 - `fightState(id)`
