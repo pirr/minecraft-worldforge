@@ -68,7 +68,9 @@ function sheetPin(): string | null {
 
 // command core for the near-duplicate detector: no leading cd/export/env, first pipeline segment, no redirections
 export function core(cmd: string): string {
-  let c = cmd.trim();
+  // guard.ts puts its memory cap in front of every command ("ulimit -d N 2>/dev/null\n"): not part of what the agent ran
+  // (2026-12-09 reference terem: every command read as `ulimit -d 4194304`, a false LOOP note and a review after 8 commands)
+  let c = cmd.replace(/^\s*ulimit\s+-d\s+\d+\s+2>\/dev\/null\s*\n/, "").trim();
   for (let i = 0; i < 5; i++) c = c.replace(/^(cd\s+\S+|export\s+[^;&|]+|[A-Z_]+=\S+)\s*(&&|;)\s*/, "");
   if (/<<\s*['"]?\w+/.test(c)) return c.replace(/\s+/g, " ").slice(0, 300);  // a heredoc script: the whole text is the core
   c = c.split(/\s*(?:\||&&|;|\n)\s*/)[0] ?? c;
@@ -188,7 +190,7 @@ export default function (pi: ExtensionAPI) {
       cores.push(`${event.toolName}:${input.path}`); if (cores.length > 12) cores.shift();
     }
     if (event.toolName === "bash") {
-      const cmd = String(input.command ?? "");
+      const cmd = String(input.command ?? "").replace(/^\s*ulimit\s+-d\s+\d+\s+2>\/dev\/null\s*\n/, ""); // without guard.ts's memory cap
       const text = textOf(event.content as Part[]);
       if (/verify\.sh\s+\w+\s+\w+/.test(cmd) && !/^\s*(cat|sed|head|tail|grep|less)\b/.test(cmd)) notes.push(...(await onVerify(text)));
       else {
