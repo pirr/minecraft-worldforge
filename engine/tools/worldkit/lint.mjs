@@ -109,6 +109,11 @@ ok("local imports checked");
 for (const f of files)
   for (const m of stripComments(src[f]).matchAll(/import\s+([A-Za-z_$][\w$]*)\s*(?:,\s*\{[^}]*\})?\s+from\s+["'](@minecraft\/[\w-]+)["']/g))
     fail(`${f}: \`import ${m[1]} from "${m[2]}"\` - ${m[2]} has no default export, the scripts will not load at all; write \`import { ${m[1]} } from "${m[2]}"\``);
+// spawnParticle(id, location, molangVariables): a count in the third place throws "Native type conversion failed" on every
+// call, and the handler around it stops there (2026-12-09 wordless koschei: the pots step never counted a broken pot)
+for (const f of files)
+  for (const m of stripComments(src[f]).matchAll(/spawnParticle\(\s*[^,()]+,\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d+(?:\.\d+)?)\s*\)/g))
+    fail(`${f}: \`${m[0]}\` - the third argument of spawnParticle is a MolangVariableMap, not a count: it throws "Native type conversion failed" every time and the code after it does not run. Drop it (one call = one burst), or call it in a loop for more`);
 
 // 4. Script API names
 const apiDir = join(ROOT, "docs/worldbuilding/reference/api");
