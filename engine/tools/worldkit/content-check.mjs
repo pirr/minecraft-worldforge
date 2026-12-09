@@ -133,6 +133,14 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     for (const [b] of l.plants ?? []) blockErr(b, `map.js land ${l.id} plants`);
     for (const t of l.trees ?? []) if (!/_feature$/.test(t)) E(`map.js land ${l.id} trees: "${t}" is not a tree feature (names end in _feature, see styles.js)`);
   }
+  // the terrain height must be a number everywhere: a map.js shape() that returns NaN makes every walk, barrier and ground
+  // check meaningless (2026-12-09 wordless koschei: shape() read STAIRS' s.z, which is z0/z1 - h was NaN on the whole map; the
+  // map gate passed, and the quests stage failed twice "players can walk around" a gate that was closed)
+  {
+    let bad;
+    for (const l of L) { for (let x = l.x0; x < l.x1 && !bad; x += 3) for (let z = -geo.Z_HALF; z <= geo.Z_HALF && !bad; z += 3) { const c = geo.column(x, z); if (c.kind === "land" && !Number.isFinite(c.h)) bad = [x, z, c.h]; } if (bad) break; }
+    if (bad) E(`map.js: the terrain height at ${bad[0]} ${bad[1]} is ${bad[2]} (not a number)${src["map.js"] && /export\s+function\s+shape/.test(src["map.js"]) ? " - shape() makes it: it must return c with a finite c.h; check every value it uses exists (e.g. STAIRS entries have x, z0, z1 - no z), Math.min with undefined gives NaN" : ""}. Every height, walk and barrier check reads it - nothing after this is right until it is fixed`);
+  }
   for (const [id, s] of Object.entries(geo.SITES)) {
     const i = landAt(s.x);
     if (i < 0) E(`map.js site ${id} (x ${s.x}) is not inside a land (it is on a ridge or outside the map)`);
@@ -806,6 +814,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     const B = near(sides[1]);
     if (!A || !B) continue;
     const seen = new Set([key(...A)]);
+    const from = new Map();
     const q = [A];
     let around;
     while (q.length && !around) {
@@ -818,13 +827,20 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
         const nh = walk(nx, nz);
         if (nh === undefined || nh - h > 1 || h - nh > 3) continue;
         seen.add(k);
+        from.set(k, [x, z]);
         if (nx === B[0] && nz === B[1]) around = [nx, nz];
         q.push([nx, nz]);
       }
     }
     if (around) {
-      const far = [...seen].map((k) => k.split(",").map(Number)).filter(([x, z]) => z < z0 - 3 || z > z1 + 3 || x < x0 - 3 || x > x1 + 3);
-      E(`structures.js barrier ${id}: players can walk around it (from ${A.join(" ")} to ${B.join(" ")}${far.length ? `, e.g. past ${far[0].join(" ")}` : ""}) - a door or gate must close a passage: put it in the gap of a ring wall (ring + ringGap) or of a wall across the whole land (crossWall + crossGate), between walls, in a gorge, or on a bridge (04, 06)`);
+      // where the way crosses the barrier's line: that is the hole to close (2026-12-09 koschei: "e.g. past 133 0" named a cell
+      // in front of the gate, and the quests stage failed twice on the same line without finding the gap)
+      const path = [];
+      for (let c = around; c; c = from.get(key(...c))) path.push(c);
+      const across = x1 - x0 <= z1 - z0 ? path.filter(([x]) => x >= x0 && x <= x1) : path.filter(([, z]) => z >= z0 && z <= z1);
+      const hole = across.length ? across : path.filter(([x, z]) => z < z0 - 3 || z > z1 + 3 || x < x0 - 3 || x > x1 + 3).slice(0, 1);
+      const why = hole.length ? (() => { const [hx, hz] = hole[0], cl = H.get(key(hx, hz)); return ` - the way goes through ${hx} ${hz} (players stand at y ${geo.ground(hx, hz) + (cl?.low ? 1 : 0)}): no wall block stands there at foot and head height`; })() : "";
+      E(`structures.js barrier ${id}: players can walk around it (from ${A.join(" ")} to ${B.join(" ")}${why}) - a door or gate must close a passage: put it in the gap of a ring wall (ring + ringGap) or of a wall across the whole land (crossWall + crossGate), between walls, in a gorge, or on a bridge (04, 06)`);
     }
   }
 
