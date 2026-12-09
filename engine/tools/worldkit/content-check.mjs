@@ -274,6 +274,27 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     return w !== undefined ? !/(^|:)(air|water|lava)$/.test(w) : terrainSolid(x, y, z);
   };
 
+  // a structure that clears a river's or lake's bank opens it: the water runs out over the land (2026-12-09 wordless morozko:
+  // the camp's clearing (r 10 at x 14, down to y -60) cut the bank of the brook at x 23; the brook flooded the camp and the
+  // father NPC stood in water; two structures handoffs could not find why)
+  {
+    const cut = [];
+    for (const l of L) for (let x = l.x0; x < l.x1 && cut.length < 3; x++) for (let z = -geo.Z_HALF + 1; z < geo.Z_HALF && cut.length < 3; z++) {
+      const c = geo.column(x, z);
+      if (c.fluid !== "water" || !Number.isFinite(c.fluidTop)) continue;
+      const wy = geo.G + c.fluidTop;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = geo.column(x + dx, z + dz);
+        if (n.fluid || n.kind !== "land" || geo.G + n.h < wy) continue; // a bank as high as the water at least
+        const w = lastWriteAt(x + dx, wy, z + dz);
+        if (w !== undefined && /(^|:)air$/.test(w)) {
+          const r = [...rec].reverse().find((r) => x + dx >= Math.min(r.a.x, r.b.x) && x + dx <= Math.max(r.a.x, r.b.x) && wy >= Math.min(r.a.y, r.b.y) && wy <= Math.max(r.a.y, r.b.y) && z + dz >= Math.min(r.a.z, r.b.z) && z + dz <= Math.max(r.a.z, r.b.z));
+          cut.push(`${x + dx} ${wy} ${z + dz} (the structure listed at x=${r?.sx})`); break;
+        }
+      }
+    }
+    if (cut.length) E(`structures.js: a structure clears the bank of the water next to it - air at ${cut.join(", ")}. In the game the water runs out over the land up to 7 blocks (into camps, onto paths, around NPCs). Keep the clearing off the bank (a smaller site r, or a site further from the river), or rebuild the bank there with a solid block`);
+  }
   // ── quest blocks ─────────────────────────────────────────────────────────
   const fixtures = st.FIXTURES ?? [];
   const markers = st.MARKERS ?? [];
