@@ -1046,6 +1046,9 @@ def to_structures(label, name, n, i, back, gate):
     log(stage=label, attempt=n, event="handoff to structures", ok=not fails and not f2, structures_ok=not f2, fails=[short(f, 500) for f in (fails + f2)[:8]])
     return fails, f2
 def run_stage(name, i=None):
+    # up to 3 structures handoffs per stage, not per build (2026-12-09 wordless koschei rerun: steps 0 and 3 used all three; step 4's
+    # lamps stood behind the door they open, only the structures agent could move them, and the stage stopped)
+    HANDOFFS[0] = 0
     allowed = {"map": lambda: [rf"{SC}/map\.js"], "structures": lambda: STRUCT_FILES if split_world() else [rf"{SC}/structures\.js"],
                "site": lambda: [rf"{SC}/site_{i}\.js"], "quests": lambda: [rf"{SC}/quests\.js"],
                "story": lambda: [rf"{SC}/story\.js"], "fights": lambda: [rf"{SC}/story\.js"], "texts": lambda: [rf"{SC}/story\.js"],
