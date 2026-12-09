@@ -141,6 +141,24 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     for (const l of L) { for (let x = l.x0; x < l.x1 && !bad; x += 3) for (let z = -geo.Z_HALF; z <= geo.Z_HALF && !bad; z += 3) { const c = geo.column(x, z); if (c.kind === "land" && !Number.isFinite(c.h)) bad = [x, z, c.h]; } if (bad) break; }
     if (bad) E(`map.js: the terrain height at ${bad[0]} ${bad[1]} is ${bad[2]} (not a number)${src["map.js"] && /export\s+function\s+shape/.test(src["map.js"]) ? " - shape() makes it: it must return c with a finite c.h; check every value it uses exists (e.g. STAIRS entries have x, z0, z1 - no z), Math.min with undefined gives NaN" : ""}. Every height, walk and barrier check reads it - nothing after this is right until it is fixed`);
   }
+  // water above its bank spills: BDS water spreads up to 7 blocks over lower or level ground (2026-12-09 wordless morozko: a
+  // river of level 1 on flat land (h 0) flooded the camp - the father NPC stood in water, a structures handoff could not dry it)
+  {
+    const spills = [];
+    for (const l of L) for (let x = l.x0; x < l.x1; x++) for (let z = -geo.Z_HALF + 1; z < geo.Z_HALF; z++) {
+      const c = geo.column(x, z);
+      if (c.fluid !== "water" || !Number.isFinite(c.fluidTop)) continue;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = geo.column(x + dx, z + dz);
+        if (n.kind === "land" && !n.fluid && Number.isFinite(n.h) && n.h < c.fluidTop) { spills.push([x, z, c.fluidTop, x + dx, z + dz, n.h]); break; }
+      }
+    }
+    // an error where it reaches someone (an NPC or a camp within 8 blocks), a warning elsewhere (2026-12-08 terem PASS had one far off)
+    const who = [...Object.entries(story?.NPCS ?? {}).map(([id, n]) => [`NPC ${id}`, n?.pos]), ...(story?.CAMPS ?? []).map((c, i) => [`camp ${i}`, c?.pos])].filter(([, p]) => p);
+    const near = spills.map((sp) => [sp, who.find(([, p]) => Math.hypot(p.x - sp[3], p.z - sp[4]) <= 8)]).filter(([, w]) => w);
+    const show = near.length ? near.map(([sp]) => sp).slice(0, 3) : spills.slice(0, 3);
+    if (spills.length) (near.length ? E : W)(`map.js: water spills over its bank${near.length ? ` next to ${near[0][1][0]}` : ""} - at ${show.map(([x, z, t, bx, bz, h]) => `${x} ${z} the water's top is y ${geo.G + t}, the bank ${bx} ${bz} is ground y ${geo.G + h}`).join("; ")}. In the game it runs out over the land (up to 7 blocks: camps, paths, NPCs end up in water). Make RIVERS/lake level at least 1 below the banks (level <= bank h - 1), or raise the banks`);
+  }
   for (const [id, s] of Object.entries(geo.SITES)) {
     const i = landAt(s.x);
     if (i < 0) E(`map.js site ${id} (x ${s.x}) is not inside a land (it is on a ridge or outside the map)`);
