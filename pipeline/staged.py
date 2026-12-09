@@ -27,6 +27,8 @@ from datetime import datetime
 P = V = os.path.dirname(os.path.abspath(__file__))
 MODEL, R = sys.argv[1], sys.argv[2].rstrip("/")
 ONLY = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
+# --from <label> (pipeline/resume.sh): the stages before <label> are done (the slot holds their state); build from <label> on
+FROM = sys.argv[sys.argv.index("--from") + 1] if "--from" in sys.argv else None
 S = wfenv.SLOT; ID = wfenv.ID; PFX = wfenv.PFX; NAME = wfenv.NAME
 PORT = wfenv.TEST_PORT
 SC = f"addon/{ID}_bp/scripts"; PT = f"tools/{ID}-playthrough.sh"
@@ -270,6 +272,18 @@ def key_of(ps, flat):
 
 # ── mechanics.js: wiring of the step modules (written by this script) ──
 EXP = {}
+# placeholder modules of the steps not written yet (stability plan, phase 3): with every step file there from the first server
+# start, a step gate reloads the scripts (mc.sh reload, seconds) instead of restarting the server - reload cannot see new files
+PLACEHOLDER = "// PLACEHOLDER of the staged bench"
+def has_mod(sid):
+    p = f"{S}/{SC}/step_{sid}.js"
+    return os.path.exists(p) and not rd(p).startswith(PLACEHOLDER)
+def placeholders():
+    for s in STEPS:
+        p = f"{S}/{SC}/step_{s['id']}.js"
+        if not os.path.exists(p):
+            wr(p, f"{PLACEHOLDER} (step {s['id']} is not built yet; its stage writes this file whole). Players can't finish it.\n"
+                  "export const HANDLERS = {};\nexport const TICKS = [];\nexport function done() { return false; }\n")
 def mechanics(stubs=False):
     mods = [s for s in STEPS if os.path.exists(f"{S}/{SC}/step_{s['id']}.js")]
     extra = {}
@@ -294,7 +308,8 @@ def mechanics(stubs=False):
         EXP[s["id"]] = {n for n in ("init", "TICKS", "done", "flags", "HANDLERS") if ex(n)}
         for g in sorted(groups): L.append(f"HANDLERS.{g} = (...a) => m_{s['id']}.HANDLERS.{g}(...a);")
         if "TICKS" in EXP[s["id"]]: L.append(f"TICKS.push(...(m_{s['id']}.TICKS ?? []));")
-        if "done" in EXP[s["id"]] and s["mechanic"] not in ("M4", "M6", "M18") and not (s["mechanic"] == "M3" and s.get("details", {}).get("fight")):
+        # a placeholder's done() is not wired: lint must still see that nothing sets an unbuilt step's flag
+        if "done" in EXP[s["id"]] and has_mod(s["id"]) and s["mechanic"] not in ("M4", "M6", "M18") and not (s["mechanic"] == "M3" and s.get("details", {}).get("fight")):
             L.append(f'TICKS.push(() => {{ if (!hasFlag("{s["flag"]}") && m_{s["id"]}.done?.()) setFlag("{s["flag"]}"); }});')
         for f in (extra.get(s["id"], []) if "flags" in EXP[s["id"]] else []):
             L.append(f'TICKS.push(() => {{ if (!hasFlag("{f}") && m_{s["id"]}.flags?.["{f}"]?.()) setFlag("{f}"); }});')
@@ -302,9 +317,9 @@ def mechanics(stubs=False):
     # (2026-12-06 terem r1: hornet_guard of the honey side quest had no owner and nothing started it)
     owned = set()
     for st_ in STEPS:
-        src = rd(f"{SC}/step_{st_['id']}.js") if os.path.exists(f"{S}/{SC}/step_{st_['id']}.js") else ""
+        src = rd(f"{SC}/step_{st_['id']}.js") if has_mod(st_['id']) else ""
         owned |= set(re.findall(r'startFight\(\s*["\'](\w+)', src))
-    built = {m["id"] for m in mods}; ids = {x["id"] for x in STEPS}
+    built = {m["id"] for m in mods if has_mod(m["id"])}; ids = {x["id"] for x in STEPS}
     owner = lambda k, v: v.get("step") or next((x["id"] for x in STEPS if (x.get("details") or {}).get("guard") == k or (x.get("details") or {}).get("fight") == k), None)
     # a step's own guard fight waits for that step's module (it starts it); only fights no step owns (a side quest's guard) are wired here
     orphan = [k for k, v in PLAN.get("fights", {}).items() if v.get("trigger") == "manual" and k not in owned and not (owner(k, v) in ids and owner(k, v) not in built)]
@@ -407,14 +422,27 @@ def server_play(upto):
     h = sh(f"cat {SC}/map.js {SC}/structures.js | sha1sum")[1][:16]
     up = sh(f"docker ps --format '{{{{.Names}}}}' | grep -x mc-{ID}-test")[0] == 0
     sh("tools/worldkit/bot.sh stop", 60)
-    if up and SERVER["built"] == h: rc, o = sh(f"tools/worldkit/testserver.sh stop {ID} && timeout 900 tools/worldkit/testserver.sh start {ID}", 1000)
+    placeholders(); mechanics(stubs=upto < len(STEPS) - 1)   # every step file exists from the first start on (reload)
+    files = sorted(os.listdir(f"{S}/{SC}"))
+    reloaded = False; since0 = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    if up and SERVER["built"] == h and SERVER.get("files") == files and os.environ.get("WF_RELOAD", "1") == "1":
+        # the same buildings and the same script files: reload the scripts (seconds) instead of a restart (minutes)
+        since = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        sh(f"tools/worldkit/mc.sh -c mc-{ID}-test reload", 120); time.sleep(8)
+        _, rerr = sh(f"docker logs --since {since} mc-{ID}-test 2>&1 | grep -a -E '\\[Scripting\\].*(Error|error)|not found' | grep -v Profiler | tail -6")
+        reloaded = not rerr.strip(); rc, o = 0, "ready, join port open. (scripts reloaded)"
+        log(event="server reload", ok=reloaded, errors=short(rerr.strip(), 400) if rerr.strip() else None)
+    if reloaded: pass
+    elif up and SERVER["built"] == h: rc, o = sh(f"tools/worldkit/testserver.sh stop {ID} && timeout 900 tools/worldkit/testserver.sh start {ID}", 1000)
     else: sh(f"tools/worldkit/testserver.sh clean {ID}", 120); rc, o = sh(f"timeout 1200 tools/worldkit/testserver.sh start {ID} --fresh", 1300); SERVER["built"] = h
+    SERVER["files"] = files
     if "still closed" in o:  # BDS sometimes never opens its join port after a re-create: the bench's problem, not the agent's - one fresh retry
         sh(f"tools/worldkit/testserver.sh clean {ID}", 120); time.sleep(10); rc, o = sh(f"timeout 1200 tools/worldkit/testserver.sh start {ID} --fresh", 1300); SERVER["built"] = h
     if "scripts do not load" in o or "open." not in o: return ["test server: " + short(o[-1500:], 1500)]
     # the same check as the final verify (verify.sh): script errors while the world is built (2026-12-07 terem wf#6: a structure
     # function threw at y -65 from step 0 on; every step gate passed and only the final verify failed, 60 minutes later)
-    _, errs = sh(f"docker logs mc-{ID}-test 2>&1 | grep -a -E '\\[Scripting\\].*(Error|error)|NOT placed' | grep -v Profiler | tail -10")
+    # only since this start or reload: an earlier attempt's script errors are not this one's
+    _, errs = sh(f"docker logs --since {since0} mc-{ID}-test 2>&1 | grep -a -E '\\[Scripting\\].*(Error|error)|NOT placed' | grep -v Profiler | tail -10")
     if errs.strip(): return ["test server - script errors in its log (the final verify fails on them too): " + short(errs.strip(), 1500)]
     rc, o = sh(f"tools/worldkit/bot.sh start {PORT} 2>&1 | tail -1", 300)
     if "joined" not in o and "already" not in o: return ["bot did not join: " + o[-300:]]
@@ -454,7 +482,7 @@ def step_gate(i):
     mechanics(stubs=i < len(STEPS) - 1); f, _ = lint()
     e = [l for l in plan_lines(f, [rf"plan step {s['id']}\b", rf"plan riddle"] if s["mechanic"] == "M6" else [rf"plan step {s['id']}\b"]) if not re.search(r"no story step|no talk step|no fight step", l)]
     e += [l for l in other_lines(f) if not_later(l, i)]
-    if s["mechanic"] not in ("M4", "M6", "M18") and not os.path.exists(f"{S}/{SC}/step_{s['id']}.js"): e.append(f"write {SC}/step_{s['id']}.js (export done(), HANDLERS, TICKS)")
+    if s["mechanic"] not in ("M4", "M6", "M18") and not has_mod(s['id']): e.append(f"write {SC}/step_{s['id']}.js (export done(), HANDLERS, TICKS)")
     if not os.path.exists(f"{S}/tools/play/{i:02d}_{s['id']}.sh"): e.append(f"write tools/play/{i:02d}_{s['id']}.sh (the bot's actions for this step)")
     pt = rd(f"tools/play/{i:02d}_{s['id']}.sh")
     if re.search(r"\bdbg\.sh\b[^;\n]*\s(flag|set|next|skip|win)\b|\bmc\.sh\b[^;\n]*\s(setblock|fill|give|clone)\b|send-command", pt): e.append("the fragment changes the game by hand (dbg flag/set/next/win, mc setblock/fill/give): play like a player")
@@ -1160,7 +1188,7 @@ def simplify_step(i):
     s = STEPS[i]; label = f"step{i:02d}-{s['id']}"
     site = PLAN.get("sites", {}).get(s.get("site") or "", {})
     if s["mechanic"] in ("M4", "M6", "M18") or not site or "x" not in site: return False
-    mod = f"{SC}/step_{s['id']}.js"; old = rd(mod)
+    mod = f"{SC}/step_{s['id']}.js"; old = rd(mod) if has_mod(s["id"]) else ""
     if old: wr(f"{R}/stages/{label}-simplified-from-step_{s['id']}.js", old)
     # the module's fixture groups keep empty handlers (its fixtures stay in the world; pressing them does nothing now)
     groups = set(re.findall(r"HANDLERS\s*\.\s*(\w+)\s*=", old)) | set(re.findall(r"^  (\w+)\s*(?::|\([^)]*\)\s*\{)", old, re.M)) - {"if", "for", "while", "switch", "catch", "return", "function"}
@@ -1207,9 +1235,22 @@ def main():
     split_only = ONLY and any(o.startswith("site-") or o in ("site", "quests") for o in ONLY)
     build = [("site", sid) for sid in SITE_IDS] + ["quests"] if SPLIT and (not ONLY or split_only) else ["structures"]
     stages = ["map"] + build + ["story"] + [("step", k) for k in range(len(STEPS))] + ["fights", "texts"]
+    lab = lambda name, i: name if i is None else (f"site-{i}" if name == "site" else f"step{i:02d}-{STEPS[i]['id']}")
+    todo = [lab(*(st if isinstance(st, tuple) else (st, None))) for st in stages]
+    if FROM and FROM not in todo: log(event="STOP", why=f"--from {FROM}: no such stage ({', '.join(todo)})"); return 1
+    # steps an earlier run simplified (resume): still simplified here
+    if os.path.exists(f"{R}/simplified.json"):
+        SIMPLIFIED.extend(json.load(open(f"{R}/simplified.json"))); pj = json.load(open(f"{S}/PLAN.json"))
+        for st_ in pj.get("steps", []):
+            x = next((x for x in SIMPLIFIED if x["step"] == st_["id"]), None)
+            if x: st_["simplified"] = f"{x['mechanic']} -> {x['now']}"
+        json.dump(pj, open(f"{S}/PLAN.json", "w"), ensure_ascii=False, indent=1)
+    started = not FROM
     for st in stages:
         name, i = (st if isinstance(st, tuple) else (st, None))
-        label = name if i is None else (f"site-{i}" if name == "site" else f"step{i:02d}-{STEPS[i]['id']}")
+        label = lab(name, i)
+        if label == FROM: started = True; log(event="resume", stage=label)
+        if not started: continue
         if ONLY and name not in ONLY and label not in ONLY: continue
         SNAP.clear(); SNAP.update({f: rd(f) for f in (f"{SC}/story.js",)})
         ok = run_stage(name, i)

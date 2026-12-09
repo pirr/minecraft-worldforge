@@ -37,6 +37,10 @@ is gone is taken over.
    times (4) from the state it started from in that build and prints its gate pass rate (`runs/replay/.../summary.json`);
    compare the rate before and after the change on the same run dirs. `./wf replay <run dir> --list` shows the stages.
    The release reference is `experiments/reference` (6 sheets x 3, from a frozen tag).
+   A staged build that stopped at a stage: `./wf resume <run dir> [stage] --bg` builds a new run from the state before
+   that stage (default: the one it stopped at) - the earlier stages are not built again (`resumed-from.json` in the run).
+   A step stage that fails all its attempts no longer stops the build: the bench simplifies it (players only reach the
+   step's place) and goes on; such a world's verdict is `PASS-SIMPLIFIED`, not `PASS` (`simplified.json` in the run).
 4. Describe the experiment in `experiments/<name>/` (the question first) and run it in the experiments copy:
    `./wf queue <name> --bg`; follow with `./wf log queue`, stop with `./wf stop queue`.
 5. `./wf results --exp <name>`: verdicts per model, thinking and builder. Write the table and the conclusion into

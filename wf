@@ -32,6 +32,8 @@ Worlds:
 Experiments (docs/workflow.md):
   ./wf queue <name> [--dry] [--bg]    run experiments/<name>/plan.txt: a series of builds, recorded with the code version
   ./wf worktree <path> [git ref]      a second copy of the code for experiments: own workspace and ports, same data and tools
+  ./wf resume <run dir> [stage] [--bg]     a new staged run from the state before <stage> of a stopped build (default: the
+                                      stage it stopped at); the stages before it are not built again
   ./wf replay <run dir> <stage> [K] [--bg]   run one stage of a staged build K times (4) from its saved state: the stage's
                                       gate pass rate, the metric for a change (./wf replay <run dir> --list: the stages)
 
@@ -125,6 +127,9 @@ WF_STUDIO_PORT=%s
     ( cd "$dst" && python3 pipeline/lib/gen-models.py >/dev/null )
     echo "copy of $(git -C "$dst" describe --tags --always) in $dst: test port $tp, play port $pp; runs and sheets shared ($WF_RUNS)"
     echo "  cd $dst && ./wf queue <experiment> --bg      (update it later: git -C $dst checkout --detach <ref>)" ;;
+  resume)
+    bg=0; a=(); for x in "$@"; do [ "$x" = --bg ] && bg=1 || a+=("$x"); done
+    run_or_bg resume $bg "$P/resume.sh" "${a[@]}" ;;
   replay)
     bg=0; a=(); for x in "$@"; do [ "$x" = --bg ] && bg=1 || a+=("$x"); done
     [ "${a[1]:-}" = --list ] && exec "$P/replay.sh" "${a[@]}"
