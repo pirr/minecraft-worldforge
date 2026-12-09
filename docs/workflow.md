@@ -32,7 +32,11 @@ is gone is taken over.
 1. Change the code on a branch.
 2. Quick checks: `bash -n` on changed scripts, `cd studio && ../.wf/venv/bin/python -m pytest -q tests`, one build
    of a small sheet if the change touches the pipeline.
-3. Commit, tag the version to measure (`git tag v0.2-rc1`).
+3. Commit, tag the version to measure (`git tag v0.2-rc1`). For a change aimed at one stage of the staged builder
+   (a prompt, a gate, an engine helper), measure that stage first: `./wf replay <run dir> <stage> [K] --bg` runs it K
+   times (4) from the state it started from in that build and prints its gate pass rate (`runs/replay/.../summary.json`);
+   compare the rate before and after the change on the same run dirs. `./wf replay <run dir> --list` shows the stages.
+   The release reference is `experiments/reference` (6 sheets x 3, from a frozen tag).
 4. Describe the experiment in `experiments/<name>/` (the question first) and run it in the experiments copy:
    `./wf queue <name> --bg`; follow with `./wf log queue`, stop with `./wf stop queue`.
 5. `./wf results --exp <name>`: verdicts per model, thinking and builder. Write the table and the conclusion into
@@ -42,8 +46,11 @@ is gone is taken over.
 ## What every run records
 
 `<run>/run-info.json`: code version (`git describe`, commit, branch, uncommitted files), experiment and repeat,
-sheet, world id, provider, models, thinking levels, builder type, review, context, time limit. `score.json` has the
-verdict and the checks, `metrics.json` the agent's numbers (turns, tokens/s, context peak). `pipeline/results.py`
+sheet, world id, provider, models, thinking levels, builder type, review, context, time limit. `engine-sha.txt` is the
+fingerprint of the engine snapshot taken when the run started: the workspace, every stage and `score.sh` use that snapshot,
+so engine edits made in the copy during the run change neither the build nor its check. `score.json` has the
+verdict and the checks (blocking lint failures and QUALITY lines - texts, riddle style, tuning - counted apart; only the
+blocking ones decide the verdict), `metrics.json` the agent's numbers (turns, tokens/s, context peak). `pipeline/results.py`
 reads these three files.
 
 ## Rows of docs/results.csv

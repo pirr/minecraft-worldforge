@@ -1150,7 +1150,9 @@ def main():
         rc, o = sh(f"tools/worldkit/new-world.sh {ID} '{NAME}' {PFX} 2>&1", 300); log(event="new-world", rc=rc, out=o[-300:])
     os.makedirs(f"{S}/tools/play", exist_ok=True)
     # split: one agent per place, then the quest blocks; review fixes / ONLY name "structures" (the agent over all those files)
-    build = [("site", sid) for sid in SITE_IDS] + ["quests"] if SPLIT and not ONLY else ["structures"]
+    # a replay of one split stage (pipeline/replay.sh --only site-<id> / quests) needs the split list too
+    split_only = ONLY and any(o.startswith("site-") or o in ("site", "quests") for o in ONLY)
+    build = [("site", sid) for sid in SITE_IDS] + ["quests"] if SPLIT and (not ONLY or split_only) else ["structures"]
     stages = ["map"] + build + ["story"] + [("step", k) for k in range(len(STEPS))] + ["fights", "texts"]
     for st in stages:
         name, i = (st if isinstance(st, tuple) else (st, None))
@@ -1160,11 +1162,16 @@ def main():
         ok = run_stage(name, i)
         for f in os.listdir(f"{S}/{SC}"):
             if f in ("map.js", "structures.js", "story.js", "mechanics.js", "quests.js") or f.startswith(("step_", "site_")): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/{label}-final-{f}")
+        # the playthrough fragments too: a replay of a later stage (pipeline/replay.sh) starts from this stage's whole state
+        if os.path.isdir(f"{S}/tools/play"):
+            shutil.rmtree(f"{R}/stages/{label}-final-play", ignore_errors=True); shutil.copytree(f"{S}/tools/play", f"{R}/stages/{label}-final-play")
         if not ok:
             if name in ("fights", "texts"):
                 for f, t in SNAP.items(): wr(f, t)
                 log(event="stage failed, its changes undone, going on", stage=label); continue
             log(event="STOP", stage=label); return 1
+    # STAGED_NO_FINAL=1 (pipeline/replay.sh): only the named stages and their gates - the replay measures a stage, not the world
+    if os.environ.get("STAGED_NO_FINAL") == "1": log(event="DONE", verify=None, note="no final verify (STAGED_NO_FINAL)"); return 0
     ok = final()
     if not ok and not ONLY: ok = final_repair()
     log(event="DONE", verify=ok); return 0 if ok else 2

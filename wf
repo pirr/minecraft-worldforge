@@ -32,6 +32,8 @@ Worlds:
 Experiments (docs/workflow.md):
   ./wf queue <name> [--dry] [--bg]    run experiments/<name>/plan.txt: a series of builds, recorded with the code version
   ./wf worktree <path> [git ref]      a second copy of the code for experiments: own workspace and ports, same data and tools
+  ./wf replay <run dir> <stage> [K] [--bg]   run one stage of a staged build K times (4) from its saved state: the stage's
+                                      gate pass rate, the metric for a change (./wf replay <run dir> --list: the stages)
 
 Background jobs:
   ./wf jobs                           what runs in the background
@@ -123,6 +125,10 @@ WF_STUDIO_PORT=%s
     ( cd "$dst" && python3 pipeline/lib/gen-models.py >/dev/null )
     echo "copy of $(git -C "$dst" describe --tags --always) in $dst: test port $tp, play port $pp; runs and sheets shared ($WF_RUNS)"
     echo "  cd $dst && ./wf queue <experiment> --bg      (update it later: git -C $dst checkout --detach <ref>)" ;;
+  replay)
+    bg=0; a=(); for x in "$@"; do [ "$x" = --bg ] && bg=1 || a+=("$x"); done
+    [ "${a[1]:-}" = --list ] && exec "$P/replay.sh" "${a[@]}"
+    run_or_bg replay $bg "$P/replay.sh" "${a[@]}" ;;
   jobs) "$P/lib/bg.sh" status ;;
   log) f=$WF_LOGS/${1:-build}.log; [ -f "$f" ] || { echo "no log $f"; exit 1; }; exec tail -n 50 -f "$f" ;;
   stop)
