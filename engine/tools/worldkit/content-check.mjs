@@ -650,6 +650,20 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     }
     return { seen };
   };
+  /** Where a walk (flood's seen) stops short of tx tz, and what stands in the next cell toward it - for the agent to fix that
+   *  spot (2026-12-09 wordless morozko: "players can't walk to it" with no place named; the structures stage spent a context). */
+  const whyStuck = (g, seen, tx, tz, isOpen = () => false) => {
+    let best, bd = Infinity;
+    for (const k of seen.keys()) { const [x, z] = k.split(",").map(Number), d = Math.hypot(x - tx, z - tz); if (d < bd) { bd = d; best = [x, z]; } }
+    if (!best) return "";
+    const [x, z] = best, c = g.at(x, z);
+    const sx = Math.sign(tx - x), sz = Math.sign(tz - z);
+    const [nx, nz] = Math.abs(tx - x) >= Math.abs(tz - z) ? [x + sx, z] : [x, z + sz];
+    const n = g.at(nx, nz);
+    const bar = Object.entries(barriers).find(([, b]) => (b.boxes ?? []).some(([p, q]) => nx >= Math.min(p.x, q.x) && nx <= Math.max(p.x, q.x) && nz >= Math.min(p.z, q.z) && nz <= Math.max(p.z, q.z)));
+    const what = bar ? `barrier ${bar[0]} (${isOpen(bar[1]) ? "open then, but the ground or a structure around its opening is too high" : "closed then"})` : !n ? "a fence or wall top nobody can stand on" : n.h - c.h > 1 ? `a step up of ${n.h - c.h} blocks (y ${c.h + 1} to ${n.h + 1}; players climb 1)` : c.h - n.h > 3 ? `a drop of ${c.h - n.h} blocks` : "nothing in its way here (the way is cut further on)";
+    return ` - from the camp players get no nearer than ${x} ${c.h + 1} ${z} (${Math.round(bd)} blocks away); next toward it, ${nx} ${nz}: ${what}`;
+  };
   const nearCell = (g, x, z, ok = () => true, r = 3) => {
     for (let d = 0; d <= r; d++)
       for (let dx = -d; dx <= d; dx++)
@@ -871,7 +885,15 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
         const st0 = nearCell(g, start0.x, start0.z);
         if (!st0) continue;
         const r = flood(g, st0, () => true, (x, z) => Math.max(Math.abs(x - f.x), Math.abs(z - f.z)) <= 2);
-        if (!r.end) E(`structures.js fixture ${f.id}: players can't walk to it from the camp when step ${PLAN.steps[si].id} starts (barriers open then: ${[...before].join(", ") || "none"}) - it stands behind a wall or a closed barrier; the bot's teleport hides this. Put it on the players' side of what it opens`);
+        // the grid has one surface per column: a deck or roof over a passage hides the passage (2026-12-09 wordless morozko: a
+        // bridge deck over the gate in a snow wall - "can't walk to it" for every lever and lamp past it, a structures agent
+        // spent its whole context on a wall that was open). Before failing, walk it in 3D.
+        if (!r.end) {
+          const W3 = walker3D(li, (b) => b.closed === false || (b.openFlag && before.has(b.openFlag)), `reach${si}`);
+          const s3 = W3.spots(st0[0], st0[1], g.at(...st0).h + 1)[0];
+          if (s3 !== undefined && W3.flood3([st0[0], s3, st0[1]], (x, y, z) => Math.max(Math.abs(x - f.x), Math.abs(z - f.z)) <= 2 && Math.abs(y - f.y) <= 3).end) continue;
+        }
+        if (!r.end) E(`structures.js fixture ${f.id}: players can't walk to it from the camp when step ${PLAN.steps[si].id} starts (barriers open then: ${[...before].join(", ") || "none"})${whyStuck(g, r.seen, f.x, f.z, (b) => b.closed === false || (b.openFlag && before.has(b.openFlag)))} - it stands behind a wall or a closed barrier; the bot's teleport hides this. Put it on the players' side of what it opens`);
       }
       // 2026-12-07 teremok: the last step said "press the stake" - the stake was a stone button on the ground and players
       // did not see what to press. A step whose lever / button / plate players use says so in its text.
