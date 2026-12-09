@@ -6,6 +6,7 @@ Every row here happened in this repository.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| An NPC, the camp or a lever stands in water nobody built there | BDS water flows from any water block into the air beside it (up to 7 blocks over a floor) and down any hole: a river at its bank's level, a clearing that cuts the bank, a water column without walls (2026-12-09 morozko: the camp's clearing cut the brook's bank) | lint spreads the water and fails where it reaches them: close that side with a solid block, keep clearings off the bank, lower the water, or move the NPC |
 | A door "didn't open" after a quest | a mechanic changed blocks itself, in a chunk that did not tick (no player within ~64 blocks) | make it a `BARRIER` with `openFlag` (06): the engine applies it when the chunk ticks |
 | Players fall into a pit behind an opened door, or a closed door has a gap below | the barrier box was placed at the height of a nearby point, but the ground slopes | box from `ground(x, z)` at **its own** x and z up to the top of the doorway |
 | "I can't get up the mountain" | a 2-block step where a road meets a site, or a stair shorter than its climb | geocheck; longer `STAIRS`, or a site `base` closer to the land |

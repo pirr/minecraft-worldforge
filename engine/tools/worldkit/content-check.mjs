@@ -293,7 +293,9 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
         }
       }
     }
-    if (cut.length) E(`structures.js: a structure clears the bank of the water next to it - air at ${cut.join(", ")}. In the game the water runs out over the land up to 7 blocks (into camps, onto paths, around NPCs). Keep the clearing off the bank (a smaller site r, or a site further from the river), or rebuild the bank there with a solid block`);
+    // a warning: the water spread check below fails it where the water reaches an NPC, a camp or a lever (koschei's stream_bank
+    // site cuts its brook's bank on purpose, and nobody stands there)
+    if (cut.length) W(`structures.js: a structure clears the bank of the water next to it - air at ${cut.join(", ")}. In the game the water runs out over the land up to 7 blocks (into camps, onto paths, around NPCs). Keep the clearing off the bank (a smaller site r, or a site further from the river), or rebuild the bank there with a solid block`);
   }
   // ── quest blocks ─────────────────────────────────────────────────────────
   const fixtures = st.FIXTURES ?? [];
@@ -987,6 +989,52 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       }
     }
   } catch (e) { W(`fixture reach check skipped: ${e.message}`); }
+
+  // ── water that runs out (2026-12-09) ─────────────────────────────────────
+  // BDS water spreads: from a water block into the air beside it (up to 7 blocks over a floor) and down into air under it. The
+  // terrain model fills rivers and lakes to their level, the structures may clear or lower a bank, a barrier or a build may put
+  // water where nothing holds it. Spread it over the land's blocks as they are at the start and see what it reaches: NPCs,
+  // camps, levers, buttons, plates (wordless morozko: a camp's clearing let the brook flood the father NPC).
+  try {
+    for (let li = 0; li < L.length; li++) {
+      const g = gridOf(li, "start"), { vox, idx, Y0, NY, Ld } = g;
+      const W_ = Ld.x1 - Ld.x0, D_ = 2 * geo.Z_HALF + 1;
+      const inb = (x, y, z) => x >= Ld.x0 && x < Ld.x1 && Math.abs(z) <= geo.Z_HALF && y >= Y0 && y < Y0 + NY;
+      const wet = new Map(); // spilled cell -> [where it left the still water]
+      const q = [];
+      for (let x = Ld.x0; x < Ld.x1; x++) for (let z = -geo.Z_HALF; z <= geo.Z_HALF; z++) for (let y = Y0; y < Y0 + NY; y++)
+        if (vox[idx(x, y, z)] === 2) q.push([x, y, z, 7, null]);
+      for (let h = 0; h < q.length && wet.size < 20000; h++) {
+        const [x, y, z, k, from] = q[h];
+        const down = inb(x, y - 1, z) ? vox[idx(x, y - 1, z)] : 1;
+        const add = (nx, ny, nz, nk) => {
+          const key = `${nx},${ny},${nz}`;
+          if (!inb(nx, ny, nz) || vox[idx(nx, ny, nz)] !== 0 || wet.has(key)) return;
+          const f = from ?? [x, y, z, nx, ny, nz];
+          wet.set(key, f); q.push([nx, ny, nz, nk, f]);
+        };
+        if (down === 0) { add(x, y - 1, z, 7); continue; }
+        if (k > 0) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(x + dx, y, z + dz, from ? k - 1 : 7);
+      }
+      if (!wet.size) continue;
+      const hit = [];
+      // the model is rough (BDS water finds its way round small things): an NPC or a camp counts as reached within 3 blocks, a
+      // lever, button or plate within 1 (morozko: the model's water stopped 3 short of the NPC the game's water reached)
+      const at = (what, x, y, z, r) => {
+        x = Math.floor(x); z = Math.floor(z);
+        for (let d = 0; d <= r; d++) for (let dx = -d; dx <= d; dx++) for (let dz = -d; dz <= d; dz++) for (const yy of [y, y + 1]) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== d) continue;
+          const f = wet.get(`${x + dx},${yy},${z + dz}`);
+          if (f) return hit.push([what, x, y, z, f, [x + dx, yy, z + dz]]);
+        }
+      };
+      for (const [id, n] of Object.entries(NPCS)) if (n?.pos && landAt(n.pos.x) === li) at(`NPC ${id}`, n.pos.x, geo.ground(Math.floor(n.pos.x), Math.floor(n.pos.z)), n.pos.z, 3);
+      CAMPS.forEach((c, i) => { if (c?.pos && landAt(c.pos.x) === li) at(`camp ${i}`, c.pos.x, geo.ground(Math.floor(c.pos.x), Math.floor(c.pos.z)), c.pos.z, 3); });
+      for (const f of fixtures) if (/lever|_button|pressure_plate/.test(f.block ?? "") && landAt(f.x) === li) at(`fixture ${f.id}`, f.x, f.y, f.z, 1);
+      for (const [what, x, y, z, f, w] of hit.slice(0, 4))
+        E(`water runs out to ${what} at ${x} ${y} ${z} (it reaches ${w.join(" ")}): it leaves the still water at ${f[0]} ${f[1]} ${f[2]} into the air at ${f[3]} ${f[4]} ${f[5]}${lastWriteAt(f[3], f[4], f[5]) ? ` (cleared by the structure listed at x=${[...rec].reverse().find((r) => f[3] >= Math.min(r.a.x, r.b.x) && f[3] <= Math.max(r.a.x, r.b.x) && f[4] >= Math.min(r.a.y, r.b.y) && f[4] <= Math.max(r.a.y, r.b.y) && f[5] >= Math.min(r.a.z, r.b.z) && f[5] <= Math.max(r.a.z, r.b.z))?.sx})` : " (the bank is lower than the water: map.js)"} and spreads (BDS water flows up to 7 blocks over a floor and falls into any hole). Close that side with a solid block, keep clearings off the bank, or lower the water${what.startsWith("NPC") ? ` - or move the NPC (NPCS.${what.slice(4)}.pos) to dry ground away from it` : ""}`);
+    }
+  } catch (e) { W(`water spread check skipped: ${e.message}`); }
 
   // 2026-12-07 teremok: an NPC who gives a step can be walked up to from the camp in the world of that step. The
   // world's frog asked her riddle from inside the terem, behind the fence the right answer opens; the bot's `talk` is
