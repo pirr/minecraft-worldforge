@@ -21,9 +21,10 @@ then `./wf queue reference --bg` in that copy. Do not move the copy while the qu
   minutes and some tool calls lost). Count its verdict, but note it; the guard against this is d1aed51 (not in ref-1209b).
 - 2/18 sadko failed on an engine weakness (a world's own `onFightDone` replaced the campaign's), fixed in 6d52593 (not in ref-1209b).
 
-### ref-1209b: the model server changed at build 5 (2026-12-09 18:09)
-Builds 1-4 (terem, sadko, khavro, bremen) ran on Basalt NVFP4 (container basalt-pb). At 18:09 strata/serve.sh started
-Strata 0.2.29 with the Qwen4-35B-A3B Balanced pack (container strata-pb, same port, key and model name), so builds 5-18
-ran on Balanced. We kept the run going. Compare the two slices separately: the first copy of terem, sadko, khavro and
-bremen is on Basalt, everything else is on Balanced. From now on run-info.json records `model_server` (container and
-image) after the model server starts.
+### ref-1209b: Strata Balanced for 5 minutes at build 5 (2026-12-09 18:09-18:16)
+At 18:09 strata/serve.sh started Strata 0.2.29 with the Qwen4-35B-A3B Balanced pack instead of Basalt NVFP4 (same port, key
+and model name). It was ~10x slower here: decode 12-14 tok/s (Basalt 115-160), prompt reading ~240 tok/s, and no prompt
+cache reuse between turns (/metrics "reused": 0), so a builder at 100k+ context would spend minutes per turn and every
+build would hit the 90-min limit. At 18:16 serve.sh went back to Basalt by default and Basalt was restarted; the koschei
+planner (5/18) lost one turn and went on. So the whole reference is on Basalt, except the koschei planner's first 3 turns.
+From now on run-info.json records `model_server` (container and image) after the model server starts.
