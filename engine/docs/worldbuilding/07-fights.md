@@ -111,9 +111,11 @@ node tools/worldkit/mob.mjs <id> --list                       # models, and the 
    back later; the sweeper handles that.
 8. **Arenas:** the barrier closes at the start, players of that land are pulled inside, the boss
    is leashed to the arena, and the barrier opens on win or pause (through barrier sync, 06).
-   Build the arena with **`arena(cx, cz, r, { gap })`** (build.js, one call): its ring wall stands on the ground at every
-   block and its barrier sits in the gap - `ARENA.build()` in STRUCTURES, `ARENA.barrier` in BARRIERS, `center: [cx, cz]`
-   and `arena.r = r` in FIGHTS. By hand it is a **closed ring**: walls 2+ high or a fence (`ring` + `ringGap`), with the
+   **The arena kit (M4): declare it once, name it in the fight.** structures.js `export const ARENAS = { hall: arena(cx, cz, r) }`
+   (build.js; gap "w" by default - the side players come from), story.js `FIGHTS.hall = { land, trigger, arena: "hall", waves }`
+   with no center, radius or spawns: the engine adds the ring to STRUCTURES, the barrier `arena_hall` to BARRIERS and the
+   fight's numbers from the arena, so the fight and its walls always agree. Its ring wall stands on the ground at every
+   block and its barrier sits in the gap. By hand it is a **closed ring**: walls 2+ high or a fence (`ring` + `ringGap`), with the
    barrier in its only gap. lint v3.3 walks out from `center` with the barrier shut and fails if
    it gets further than `arena.r + 4`. A gate across the road in an open forest is not an arena:
    the pull-in then works as an invisible wall.

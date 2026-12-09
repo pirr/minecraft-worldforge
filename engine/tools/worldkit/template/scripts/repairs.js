@@ -14,6 +14,27 @@ import { CHAPTERS } from "./story.js";
 const same = (p, w) => !!p && Array.isArray(w) && Math.floor(p.x) === w[0] && Math.floor(p.y) === w[1] && Math.floor(p.z) === w[2];
 const at = (a) => ({ x: a[0] + 0.5, y: a[1], z: a[2] + 0.5 });
 export const APPLIED = [];
+
+// ── M4 kit: arenas declared once (structures.js ARENAS), fights that name them (story.js FIGHTS.x.arena = "<name>") ──
+// ARENAS = { hall: arena(120, 4, 11, { gap: "w" }) }: the ring goes to STRUCTURES, its barrier to BARRIERS as "arena_hall";
+// a fight with arena: "hall" gets center, radius, arena { barrier, r, entry } and spawns inside the ring from it - the fight
+// and its walls can't disagree (2026-12-08/09: "the arena is open" in 6 builds - the ring, its barrier and FIGHTS by hand).
+for (const [name, a] of Object.entries(ST.ARENAS ?? {})) {
+  if (!a?.center || typeof a.build !== "function") continue;
+  if (Array.isArray(ST.STRUCTURES)) ST.STRUCTURES.push([a.center[0] - Math.ceil(a.r) - 1, () => a.build()]);
+  if (ST.BARRIERS && !ST.BARRIERS[`arena_${name}`]) ST.BARRIERS[`arena_${name}`] = a.barrier;
+}
+for (const [id, f] of Object.entries(T.FIGHTS ?? {})) {
+  if (typeof f?.arena !== "string") continue;
+  const a = ST.ARENAS?.[f.arena];
+  if (!a?.center) continue; // lint names the missing arena
+  const [cx, cz] = a.center, k = Math.max(2, a.r - 3);
+  f.center ??= [cx, cz];
+  f.radius ??= a.r + 2;
+  f.spawns ??= [[cx, cz - k], [cx + k, cz], [cx, cz + k], [cx - k, cz]];
+  f.arena = { barrier: `arena_${f.arena}`, r: a.r, entry: a.entry };
+  APPLIED.push(`fight ${id}: arena ${f.arena.barrier.slice(6)} (centre ${cx} ${cz}, r ${a.r})`);
+}
 for (const [id, r] of Object.entries(F.NPC_POS ?? {})) {
   const n = T.NPCS?.[id];
   if (n && same(n.pos, r.was)) { n.pos = at(r.now); APPLIED.push(`npc ${id} ${r.was.join(" ")} -> ${r.now.join(" ")}`); }

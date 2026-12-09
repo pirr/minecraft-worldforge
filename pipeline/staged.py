@@ -1029,6 +1029,26 @@ def kit_note(name, i=None):
                          f"export const HANDLERS = {{}}; HANDLERS.{grp} = k.press;\nexport const TICKS = [k.tick];\nexport const done = k.done;\n"
                          f"(the group is the one the keys have in FIXTURES; if theirs differs, use it). The kit does the solo way, progress, sound and the flag. "
                          f"Playthrough fragment (one bot = solo): {play.replace('плиты', 'of plate')}, then expect."))
+    # M4: plan fights with an arena - declared once (structures.js ARENAS), named in FIGHTS
+    for fid, f in (PLAN.get("fights") or {}).items():
+        a = f.get("arena") if isinstance(f, dict) else None
+        if not isinstance(a, dict) or not a.get("ring", True): continue
+        r = a.get("r", 9); h = a.get("wallHeight", 3); site = f.get("site", "")
+        g = next((v for k, v in (("запад", "w"), ("восток", "e"), ("север", "n"), ("юг", "s"), ("west", "w"), ("east", "e"), ("north", "n"), ("south", "s"))
+                  if k in str(a.get("gap", "")).lower()), None)
+        h = f"{h}, gap: \"{g}\"" if g and g != "w" else h
+        if name in ("structures", "quests") or (name == "site" and site == i):
+            out.append(T(f"\n\nАРЕНА боя {fid} (M4): одно объявление в structures.js (или в модуле места) - export const ARENAS = {{ {fid}: arena(<x центра>, <z центра>, {r}, {{ h: {h} }}) }} "
+                         "(arena из build.js; проход по умолчанию с запада, откуда приходят игроки; gap: \"n\"|\"s\"|\"e\" - если подходят с другой стороны). "
+                         "Кольцо, барьер в проходе и числа боя движок добавит сам: не строй ring/barrier арены руками.",
+                         f"\n\nARENA of fight {fid} (M4): one declaration in structures.js (or the place's module) - export const ARENAS = {{ {fid}: arena(<centre x>, <centre z>, {r}, {{ h: {h} }}) }} "
+                         "(arena from build.js; the gap faces west by default, where players come from; gap: \"n\"|\"s\"|\"e\" if they come from another side). "
+                         "The engine adds the ring, the barrier in the gap and the fight's numbers: do not build the arena's ring/barrier by hand."))
+        if name in ("story", "fights"):
+            out.append(T(f"\n\nБОЙ {fid} с ареной: FIGHTS.{fid} = {{ land, trigger, arena: \"{fid}\", waves... }} - без center, radius, spawns и arena-объекта: "
+                         "движок возьмёт их из ARENAS.{fid} в structures.js.",
+                         f"\n\nFIGHT {fid} with an arena: FIGHTS.{fid} = {{ land, trigger, arena: \"{fid}\", waves... }} - no center, radius, spawns or arena object: "
+                         f"the engine takes them from ARENAS.{fid} in structures.js."))
     return "".join(out)
 def fixer(stage, base, fails, tried, n):
     return base + T(f"\n\nЭТО ПОПЫТКА {n}: проверка стенда после прошлой попытки нашла:\n", f"\n\nTHIS IS ATTEMPT {n}: the bench's check after the last attempt found:\n") + \

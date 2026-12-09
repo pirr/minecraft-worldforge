@@ -491,6 +491,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       } else if (b.moves || b.heads) W(`${w}: no boss.respawn [x, z]: whoever falls walks back from the camp - put it at the arena's edge`);
       if (!b.moves && !b.heads) W(`${w}: the boss has no moves - a slugfest children can't read: give it shown moves and windows (07 "Boss moves")`);
     }
+    if (typeof f.arena === "string") { E(`${w}: arena "${f.arena}" is not in structures.js ARENAS (there: ${Object.keys(st.ARENAS ?? {}).join(", ") || "none"}) - declare it there: export const ARENAS = { ${f.arena}: arena(cx, cz, r, { gap }) } (build.js)`); continue; }
     if (f.arena && !barriers[f.arena.barrier]) E(`${w}: arena.barrier "${f.arena.barrier}" is not in structures.js BARRIERS (there: ${Object.keys(barriers).join(", ") || "none"}) - name one of them, or add the barrier in the ring's gap with { closed: false }`);
     // an arena's barrier is shut only while its fight runs (combat.js closes it at the start and opens it after); without
     // closed: false it stands shut from the start and the selftest fails (2026-12-09 wordless morozko: "barrier arena: expected

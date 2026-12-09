@@ -66,16 +66,16 @@ export function crossWall(x, z0, z1, wall = "cobblestone", h = 3) {
  * A fight arena in one call: a ring wall of radius r round (cx, cz) that stands on the ground at every block (h blocks above
  * the highest ground next to it, down to the ground or the bed of the water - no hole under it on a slope, nowhere to hop
  * over it from a higher spot inside), a 3-wide gap on side `gap`, and the barrier that closes that gap (starts open: the fight
- * closes it while it runs, 07). opts: { h: 3, wall: "cobblestone", gate: "iron_bars", gap: "s", floor: y (a built floor: the
- * wall goes from it, or from the ground if that is lower), openFlag, ... (more barrier options) }
- *   export const ARENA = arena(120, 4, 11, { gap: "w" });
- *   export const STRUCTURES = [..., [120, () => ARENA.build()]];
- *   export const BARRIERS = { ..., arena_hall: ARENA.barrier };
- *   story.js FIGHTS.hall: { center: [120, 4], radius: 11, arena: { barrier: "arena_hall", r: 11, entry: ARENA.entry }, ... }
- * ARENA.gap is [x, z] of the gap's middle, ARENA.entry the spot just outside it (where players come from).
+ * closes it while it runs, 07). opts: { h: 3, wall: "cobblestone", gate: "iron_bars", gap: "w" (west: players come along the
+ * land from smaller x), floor: y (a built floor: the wall goes from it, or from the ground if that is lower), openFlag, ... }
+ * The M4 kit - declare it once, name it in the fight (the engine adds the ring, the barrier and the fight's numbers):
+ *   structures.js:  export const ARENAS = { hall: arena(120, 4, 11) };
+ *   story.js:       FIGHTS.hall = { land: 0, trigger: "step", arena: "hall", waves: [...] }   (no center/radius/spawns)
+ * By hand: STRUCTURES [120, () => A.build()], BARRIERS arena_hall: A.barrier, FIGHTS { center, radius, arena: { barrier, r,
+ * entry: A.entry } }. A.gap is [x, z] of the gap's middle, A.entry the spot just outside it (where players come from).
  */
 export function arena(cx, cz, r, opts = {}) {
-  const { h = 3, wall = "cobblestone", gate = "iron_bars", gap = "s", floor, ...bopts } = opts;
+  const { h = 3, wall = "cobblestone", gate = "iron_bars", gap = "w", floor, ...bopts } = opts;
   const n = Math.ceil(r) + 1, cells = [], gapCells = [];
   const inGap = (dx, dz) => (gap === "n" && dz < 0 && Math.abs(dx) <= 1) || (gap === "s" && dz > 0 && Math.abs(dx) <= 1) ||
     (gap === "e" && dx > 0 && Math.abs(dz) <= 1) || (gap === "w" && dx < 0 && Math.abs(dz) <= 1);

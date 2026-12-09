@@ -204,7 +204,10 @@ TICKS.push(zoneTick);
 ```
 
 ### M4 Waves with a goal, boss with phases ★★
-These already exist in `combat.js`. See 07-fights.md. Give every fight a goal: survive until dawn,
+These already exist in `combat.js`. See 07-fights.md. An arena fight: the arena kit -
+`export const ARENAS = { grove: arena(cx, cz, r) }` in structures.js and `FIGHTS.x = { ..., arena: "grove", waves }` in story.js
+(no coordinates in the fight). A step waits for its fight with `{ type: "fight", fight: "x" }`; your own reaction to a won
+fight: `onFightDone("x", (players) => ...)` (every listener runs). Give every fight a goal: survive until dawn,
 protect, destroy the totems, a boss whose phase changes add monsters. A fight with no goal other
 than "kill everything" scores low.
 
