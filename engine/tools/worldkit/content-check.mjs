@@ -1211,8 +1211,24 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     if (!start) continue;
     const far = (x, z) => Math.hypot(x - f.center[0], z - f.center[1]) > R;
     const r = flood(g, start, () => true, far);
+    // where the way gets over or through the ring: the highest cell on it, and the cell it steps up from (2026-12-09 wordless
+    // morozko: a road's andesite curb on both sides of a 3-high snow ring made steps over it; "walk out to 117 1" alone cost a
+    // story attempt and a structures handoff their whole time)
+    const over = (() => {
+      if (!r.end) return "";
+      const path = [];
+      for (let k = r.end.join(","); k; k = r.seen.get(k)) path.push(k.split(",").map(Number));
+      path.reverse();
+      let top = -1;
+      path.forEach(([x, z], i) => { if (top < 0 || g.at(x, z).h > g.at(...path[top]).h) top = i; });
+      const [tx, tz] = path[top], th = g.at(tx, tz).h;
+      const what = (x, z) => { const h = g.at(x, z).h, b = lastWriteAt(x, h, z); return `stands at y ${h + 1}, on ${(b ?? "the ground").replace("minecraft:", "")}`; };
+      const prev = path[top - 1];
+      if (!prev || th <= g.at(...prev).h) return ` - the way passes at ${tx} ${tz} (${what(tx, tz)}): no wall there`;
+      return ` - the way climbs over at ${tx} ${tz} (${what(tx, tz)}) from ${prev.join(" ")} (${what(...prev)}): a step of 1 is climbed; raise the wall there or remove the block that makes the step`;
+    })();
     if (r.end)
-      E(`story.js FIGHTS.${id}: the arena is open - with ${f.arena.barrier} shut, players walk from the centre out to ${r.end.join(" ")} (more than ${R} blocks away). An arena is a ring of walls 2+ high (ring + ringGap) with the barrier in its only gap; a fence line or posts in the open are an invisible wall (07)`);
+      E(`story.js FIGHTS.${id}: the arena is open - with ${f.arena.barrier} shut, players walk from the centre out to ${r.end.join(" ")} (more than ${R} blocks away)${over}. An arena is a ring of walls 2+ high (ring + ringGap) with the barrier in its only gap; a fence line or posts in the open are an invisible wall (07)`);
     else tooFar(id, f, [...r.seen.keys()].map((c) => c.split(",").map(Number)));
   }
 
