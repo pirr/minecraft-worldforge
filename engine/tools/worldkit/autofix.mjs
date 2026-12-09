@@ -1,15 +1,19 @@
 // Auto-repair between the builder and the checks (stability plan, phase 1): the lint FAIL lines whose fix is a number the
 // check already knows are fixed here, by the bench, instead of by another agent attempt. Each fix is printed ("FIXED ...")
 // and, with AUTOFIX_LOG=<file>, appended there as one JSON line.
-//   node tools/worldkit/autofix.mjs addon/<id>_bp [--playthrough <file>] [--only npc|playthrough] [--dry]
+//   node tools/worldkit/autofix.mjs addon/<id>_bp [--playthrough <file>] [--only npc,playthrough,walls] [--dry]
 // What it fixes:
 //   npc/camp spots   "story.js npc K at X Y Z: ... inside a block / it floats ...; the nearest spot it can stand on is A B C"
 //                    -> fixes.js NPC_POS / CAMP_POS (repairs.js applies them in the game and in lint; story.js stays as written)
 //   playthrough      "playthrough line N: `walk|stand|tpto X Y Z` - no player can stand there ...; the nearest spot players reach
 //                    is A B C" (at most 3 aside, 5 up or down) and "`arrow X Y Z` - no target or pot there ...; the nearest is
 //                    <id> at A B C" (at most 1 aside) -> that line of the playthrough script (default tools/<id>-playthrough.sh)
+//   open gates      "structures.js barrier B: players can walk around it (from ..." for a gate 1-3 blocks thick in x (a gate on the
+//                    way along the land): a crossWall at its x with the gap where the gate is -> fixes.js WALLS. Kept only when
+//                    that line is gone and lint has no more failures than before (a wall that cuts off a place is taken back)
 // Then lint runs again (at most 3 rounds: a moved NPC can uncover the next problem).
-import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdtempSync, readdirSync, copyFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve, basename, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,10 +21,10 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const pack = args[0] && resolve(args[0]);
-if (!pack || !existsSync(join(pack, "manifest.json"))) { console.error("usage: node tools/worldkit/autofix.mjs addon/<id>_bp [--playthrough <file>] [--only npc|playthrough] [--dry]"); process.exit(2); }
+if (!pack || !existsSync(join(pack, "manifest.json"))) { console.error("usage: node tools/worldkit/autofix.mjs addon/<id>_bp [--playthrough <file>] [--only npc,playthrough,walls] [--dry]"); process.exit(2); }
 const opt = (k) => { const i = args.indexOf(k); return i > 0 ? args[i + 1] : undefined; };
 const DRY = args.includes("--dry");
-const ONLY = opt("--only");
+const ONLY = opt("--only") ? new Set(opt("--only").split(",")) : null;   // kinds: npc, playthrough, walls
 const id = basename(pack).replace(/_bp$/, "");
 const ROOT = resolve(HERE, "../..");
 const PT = resolve(opt("--playthrough") ?? join(ROOT, `tools/${id}-playthrough.sh`));
@@ -34,12 +38,14 @@ const nums = (s) => s.trim().split(/\s+/).map(Number);
 function readFixes() {
   const t = existsSync(FIXES) ? readFileSync(FIXES, "utf8") : "";
   const get = (k) => { const m = new RegExp(`export const ${k} = (\\{.*\\});`).exec(t); try { return m ? JSON.parse(m[1]) : {}; } catch { return {}; } };
-  return { NPC_POS: get("NPC_POS"), CAMP_POS: get("CAMP_POS") };
+  const walls = /export const WALLS = (\[.*\]);/.exec(t);
+  let W = []; try { W = walls ? JSON.parse(walls[1]) : []; } catch {}
+  return { NPC_POS: get("NPC_POS"), CAMP_POS: get("CAMP_POS"), WALLS: W };
 }
 function writeFixes(f) {
   const t = existsSync(FIXES) ? readFileSync(FIXES, "utf8") : "";
   const head = t.split("\n").filter((l) => l.startsWith("//")).join("\n") || "// Repairs made by the bench (tools/worldkit/autofix.mjs), not by hand: data only, repairs.js applies them.";
-  writeFileSync(FIXES, `${head}\nexport const NPC_POS = ${JSON.stringify(f.NPC_POS)};\nexport const CAMP_POS = ${JSON.stringify(f.CAMP_POS)};\n`);
+  writeFileSync(FIXES, `${head}\nexport const NPC_POS = ${JSON.stringify(f.NPC_POS)};\nexport const CAMP_POS = ${JSON.stringify(f.CAMP_POS)};\nexport const WALLS = ${JSON.stringify(f.WALLS ?? [])};\n`);
 }
 
 const fixed = [];
@@ -53,7 +59,7 @@ function round(out) {
   let n = 0;
   const lines = out.split("\n").filter((l) => l.startsWith("FAIL "));
   // NPC and camp spots
-  if (ONLY !== "playthrough") {
+  if (!ONLY || ONLY.has("npc")) {
     const f = readFixes(); let changed = false;
     for (const l of lines) {
       const m = /^FAIL story\.js (npc (\w+)|camp (.+?) spawn) at (-?\d+ -?\d+ -?\d+): .*; the nearest spot it can stand on is (-?\d+ -?\d+ -?\d+)/.exec(l);
@@ -68,7 +74,7 @@ function round(out) {
     if (changed && !DRY) writeFixes(f);
   }
   // playthrough lines
-  if (ONLY !== "npc" && existsSync(PT)) {
+  if ((!ONLY || ONLY.has("playthrough")) && existsSync(PT)) {
     const pt = readFileSync(PT, "utf8").split("\n"); let changed = false;
     for (const l of lines) {
       const m = /^FAIL playthrough line (\d+): `(walk|stand|tpto) (-?\d+) (-?\d+) (-?\d+)` - no player can stand there.*the nearest spot players reach is (-?\d+) (-?\d+) (-?\d+)/.exec(l)
@@ -89,9 +95,47 @@ function round(out) {
   return n;
 }
 
+// the pack's BARRIERS as the game sees them (structures.js loaded in node, like content-check)
+async function barriers() {
+  const tmp = mkdtempSync(join(tmpdir(), "autofix-"));
+  try {
+    for (const f of readdirSync(join(pack, "scripts"))) if (f.endsWith(".js")) copyFileSync(join(pack, "scripts", f), join(tmp, f));
+    writeFileSync(join(tmp, "package.json"), '{"type":"module"}');
+    return (await import(join(tmp, "structures.js"))).BARRIERS ?? {};
+  } catch { return {}; } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+const failures = (o) => +((o.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? 1e9);
+const aroundRe = (b) => new RegExp(`^FAIL structures\\.js barrier ${b}: players can walk around it \\(from`, "m");
+// gates players walk around: a crossWall on the gate's x; returns the new lint output (or the old one when nothing is kept)
+async function walls(out) {
+  if ((ONLY && !ONLY.has("walls")) || DRY) return out;
+  const ids = [...out.matchAll(/^FAIL structures\.js barrier (\w+): players can walk around it \(from/gm)].map((m) => m[1]);
+  if (!ids.length) return out;
+  const B = await barriers(), f = readFixes(), added = [];
+  for (const id of new Set(ids)) {
+    const b = B[id], box = b?.boxes?.[0];
+    if (!box || b.boxes.length !== 1 || f.WALLS.some((w) => w.barrier === id)) continue;
+    const [x0, x1] = [Math.min(box[0].x, box[1].x), Math.max(box[0].x, box[1].x)], [z0, z1] = [Math.min(box[0].z, box[1].z), Math.max(box[0].z, box[1].z)];
+    if (![x0, x1, z0, z1].every(Number.isFinite) || x1 - x0 > 2 || z1 - z0 > 8) continue;
+    const w = { barrier: id, boxes: b.boxes, x: Math.round((x0 + x1) / 2), z0, z1 };
+    f.WALLS.push(w); added.push(w);
+  }
+  if (!added.length) return out;
+  const keep = JSON.stringify(readFixes());
+  writeFixes(f);
+  let o2 = lint();
+  // a wall that did not close its gate is taken back; if the rest do not make lint better, all of them
+  const bad = added.filter((w) => aroundRe(w.barrier).test(o2));
+  if (bad.length) { f.WALLS = f.WALLS.filter((w) => !bad.includes(w)); writeFixes(f); o2 = lint(); }
+  if (failures(o2) >= failures(out)) { writeFixes(JSON.parse(keep)); return out; }
+  for (const w of f.WALLS.filter((w) => added.includes(w))) note("wall", `barrier ${w.barrier}`, "players walk around it", `crossWall at x ${w.x}, gap z ${w.z0}..${w.z1}`);
+  return o2;
+}
+
 let out = lint();
 const before = (out.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? "?";
 for (let r = 0; r < 3 && !DRY; r++) { if (!round(out)) break; out = lint(); }
+out = await walls(out);
 if (DRY) round(out);
 const left = (out.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? "?";
 console.log(`autofix: ${fixed.length} fix(es)${DRY ? " (dry run, nothing written)" : ""}; lint: ${before} -> ${left} failure(s)`);

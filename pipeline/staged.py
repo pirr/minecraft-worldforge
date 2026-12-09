@@ -161,9 +161,10 @@ def lint(keep_pt=False):
     # where its lines are wanted (keep_pt: walk/stand targets of the step gates)
     hold = os.path.exists(f"{S}/{PT}") and not keep_pt
     if hold: os.rename(f"{S}/{PT}", f"{S}/{PT}.hold")
-    # auto-repair of NPC and camp spots (autofix.mjs -> fixes.js); the playthrough's spots are snap_spots()' job (fragments)
+    # auto-repair of NPC and camp spots and of gates players walk around (autofix.mjs -> fixes.js); the playthrough's spots are
+    # snap_spots()' job (fragments)
     if os.environ.get("AUTOFIX", "1") == "1":
-        _, fx = sh(f"node tools/worldkit/autofix.mjs addon/{ID}_bp --only npc 2>&1", 240)
+        _, fx = sh(f"node tools/worldkit/autofix.mjs addon/{ID}_bp --only npc,walls 2>&1", 300)
         for l in fx.split("\n"):
             if l.startswith("FIXED"): log(event="autofix", fix=l[6:300])
     try: _, o = sh(f"WORLDKIT_MAX_PROBLEMS=2000 node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)
