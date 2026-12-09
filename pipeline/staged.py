@@ -362,8 +362,12 @@ def snap_spots(fails):
     pt = rd(PT).split("\n")
     for l in fails:
         m = re.match(r"FAIL playthrough line (\d+): `(\w+) (-?\d+) (-?\d+) (-?\d+)` - no player can stand there.*the nearest spot players reach is (-?\d+) (-?\d+) (-?\d+)", l)
-        if not m: continue
+        # an arrow aimed 1 block off its target or pot (2026-12-09 koschei: pots at y -56, the fragment aimed at -57)
+        a = m or re.match(r"FAIL playthrough line (\d+): `(arrow) (-?\d+) (-?\d+) (-?\d+)` - no target or pot there.*?; the nearest is \w+ at (-?\d+) (-?\d+) (-?\d+)", l)
+        if not a: continue
+        m = a
         x, y, z, nx, ny, nz = map(int, m.groups()[2:])
+        if m.group(2) == "arrow" and (abs(nx - x) > 1 or abs(nz - z) > 1 or abs(ny - y) > 2): continue
         if abs(nx - x) > 2 or abs(nz - z) > 2 or abs(ny - y) > 3: continue
         ln = int(m.group(1)); text = pt[ln - 1].strip() if 0 < ln <= len(pt) else ""
         sid = next((mm.group(1) for xx in reversed(pt[:ln]) if (mm := re.match(r"# ── step (\w+)", xx))), None)

@@ -201,6 +201,16 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
     if (/\bdbg\.sh\b[^;\n]*\s(flag|set|next|skip|win)\b|\bmc\.sh\b[^;\n]*\s(setblock|fill|give|clone|structure)\b|send-command\s+(setblock|fill|give)/.test(code)) {
       m++; fail(`playthrough line ${i + 1}: \`${code.trim().slice(0, 60)}\` changes the game by hand - the playthrough must play like a player (talk, answer, walk, press, arrow, winfight)`);
     }
+    // an arrow aims at a target or a pot: play.sh drops it down the column over x z, so the y does not matter (koschei's pots at
+    // -56 aimed at -57, terem's targets aimed 2 above - all hit), but a column with no target or pot hits nothing. The bench
+    // moves a miss of 1 block aside to the target.
+    for (const mm of code.matchAll(/(?:^|[;&|]\s*|\s)arrow\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)/g)) {
+      const [x, y, z] = [+mm[1], +mm[2], +mm[3]];
+      const shoot = fixtures.filter((f) => /(^|:)target$|decorated_pot/.test(f.block ?? ""));
+      if (!shoot.length || shoot.some((f) => f.x === x && f.z === z)) continue;
+      const nb = shoot.map((f) => [f, Math.max(Math.abs(f.x - x), Math.abs(f.z - z)) * 4 + Math.abs(f.y - y)]).sort((a, b) => a[1] - b[1])[0][0];
+      m++; fail(`playthrough line ${i + 1}: \`arrow ${x} ${y} ${z}\` - no target or pot there (the arrow drops down the column over ${x} ${z}); the nearest is ${nb.id} at ${nb.x} ${nb.y} ${nb.z} (aim at its own block: \`arrow ${nb.x} ${nb.y} ${nb.z}\`)`);
+    }
     for (const mm of code.matchAll(/(?:^|[;&|]\s*|\s)(walk|tpto|stand)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)/g)) {
       const [x, y, z] = [+mm[2], +mm[3], +mm[4]];
       if (R.has(x, y, z, 2)) continue;
