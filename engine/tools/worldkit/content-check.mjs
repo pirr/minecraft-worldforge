@@ -485,7 +485,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       } else if (b.moves || b.heads) W(`${w}: no boss.respawn [x, z]: whoever falls walks back from the camp - put it at the arena's edge`);
       if (!b.moves && !b.heads) W(`${w}: the boss has no moves - a slugfest children can't read: give it shown moves and windows (07 "Boss moves")`);
     }
-    if (f.arena && !barriers[f.arena.barrier]) E(`${w}: arena.barrier "${f.arena.barrier}" is not in structures.js BARRIERS`);
+    if (f.arena && !barriers[f.arena.barrier]) E(`${w}: arena.barrier "${f.arena.barrier}" is not in structures.js BARRIERS (there: ${Object.keys(barriers).join(", ") || "none"}) - name one of them, or add the barrier in the ring's gap with { closed: false }`);
     // an arena's barrier is shut only while its fight runs (combat.js closes it at the start and opens it after); without
     // closed: false it stands shut from the start and the selftest fails (2026-12-09 wordless morozko: "barrier arena: expected
     // closed at start - its cells hold air x60" after story passed)
