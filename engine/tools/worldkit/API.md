@@ -37,6 +37,7 @@ use a `flag` step + MARKERS + a TICK that counts `state().got` (recipe: `node to
 - `cottage(cx, y, cz, door = "s", roof = "spruce_planks", wall = "oak_planks")` - A 7x7 cottage centred on (cx, cz), floor at y (use siteY). door: "n" | "s" | "e" | "w" (n = -z). roof: a planks block. Inside: 5x5, 4 high, a lantern.
 - `well(x, y, z)` - A 5x5 stone well with a roof, centred on (x, z), ground at y.
 - `fixture(id, group, x, z, block, states, dy = 0)` - A FIXTURES entry: a block a mechanic needs (button, plate, target, lever, note block...), on the ground at (x, z), dy blocks higher. group: the HANDLERS group in mechanics.js. states: block states.
+- `keyFixtures(group, points, kind = "plate")` - The keys of M2 "two keys at once" (twokeys.js): FIXTURES `${group}0`, `${group}1`... on the ground at points [[x, z], ...]. kind "plate" (stone pressure plates) or "lever" (levers on the ground). Spread them 6-30 blocks apart, out of sight.
 - `marker(id, set, x, z, block, dy = 0)` - A MARKERS entry: a block that disappears when a player walks up to it (collect side quests).
 - `barrier(x0, y0, z0, x1, y1, z1, block, opts = {})` - A BARRIERS entry: a box of `block` (closed) that becomes air (open), or `openBlock` if given. opts: { closed: true | false (start state), openFlag: "flag id", onlyAir: true (only fill air, keep terrain), openBlock: "water" }
 - `prefab(name, x, y, z)` - (y = siteY(site) - 1 sinks its bottom layer into the ground). Its methods take card positions: export const HOUSE = prefab("mansion", 110, siteY("manor") - 1, 8);  export const PREFABS = [HOUSE]; HOUSE.at(30, 2, 12)                                  world { x, y, z } (NPC pos, `at` of a step) HOUSE.fixture("bell", "bell", 30, 2, 12, "stone_button", { facing_direction: 1 }) HOUSE.marker("note1", "notes", 46, 2, 8, "paper")   (any block a player walks up to) HOUSE.barrier(42, 2, 6, 42, 4, 10, "iron_bars", { openFlag: "eastWing" })  (an opening of the card)
@@ -169,6 +170,10 @@ use a `flag` step + MARKERS + a TICK that counts `state().got` (recipe: `node to
 - `genProgress()`
 - `generateWorld()`
 - `withWholeWorld(fn)` - Loads the whole map (in pieces) and runs fn(x0, x1) for each piece, e.g. for a reset.
+
+## twokeys.js - M2 "two keys at once", the whole mechanic (03-mechanics.md M2)
+
+- `twoKeys({ flag, group, kind = "plate", windowSec = 8, say })` - Returns `{ tick, press, done }`: `TICKS.push(k.tick); HANDLERS[group] = k.press;` (a step module: `export const done = k.done`). Plates: every plate held at once (players standing on them are counted). Levers: every lever pulled within windowSec of the first pull, else they drop back. Solo: one plate is enough / one player runs between the levers. Sets the flag, shows progress "1/2". Its fixtures: keyFixtures(group, points, kind) in build.js.
 
 ## hooks.js - how FIXTURES reach HANDLERS (pressFixture = what `dbg press` does)
 

@@ -85,7 +85,7 @@ export function checkPlan(pack, root, ctx, { fail, warn, ok }, helpers) {
     if (s) {
     if (s.type === "flag" && s.mechanic && String(s.mechanic).toUpperCase() !== ps.mechanic && !String(s.mechanic).startsWith(ps.mechanic + " ")) F(`step ${ps.id}`, `story step ${s.key} says mechanic "${s.mechanic}", the plan "${ps.mechanic}"`);
     if (s.type === "flag" && ps.flag && !setsFlag(ps.flag)) F(`step ${ps.id}`, `nothing in mechanics.js sets flag "${ps.flag}" (setFlag after the players' action)`);
-    if (ps.needsTwo && s.type === "flag" && !/everyone\(\)\.length|players?\.length|playerCount|\.length\s*(===|<|<=|>=|>)\s*[12]\b/.test(mechSrc)) F(`step ${ps.id}`, `the plan says it needs two players with a solo way ("${ps.solo}") - mechanics.js has no player-count check (everyone().length) for the solo way`);
+    if (ps.needsTwo && s.type === "flag" && !/\btwoKeys\(|everyone\(\)\.length|players?\.length|playerCount|\.length\s*(===|<|<=|>=|>)\s*[12]\b/.test(mechSrc)) F(`step ${ps.id}`, `the plan says it needs two players with a solo way ("${ps.solo}") - mechanics.js has no player-count check (everyone().length) for the solo way`);
     }
     const d = ps.details ?? {};
     // M17: a melody of 8-10 notes, each note at most 3 times (user 2026-12-06: 4-6 notes was too easy)

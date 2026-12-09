@@ -200,6 +200,12 @@ export function well(x, y, z) {
  * ground at (x, z), dy blocks higher. group: the HANDLERS group in mechanics.js. states: block states.
  */
 export const fixture = (id, group, x, z, block, states, dy = 0) => ({ id, group, x, y: ground(x, z) + dy, z, block: mc(block), ...(states ? { states } : {}) });
+/**
+ * The keys of M2 "two keys at once" (twokeys.js): FIXTURES `${group}0`, `${group}1`... on the ground at points [[x, z], ...].
+ * kind "plate" (stone pressure plates) or "lever" (levers on the ground). Spread them 6-30 blocks apart, out of sight.
+ */
+export const keyFixtures = (group, points, kind = "plate") =>
+  points.map(([x, z], k) => (kind === "lever" ? fixture(`${group}${k}`, group, x, z, "lever", { lever_direction: "up_east_west", open_bit: false }) : fixture(`${group}${k}`, group, x, z, "stone_pressure_plate")));
 /** A MARKERS entry: a block that disappears when a player walks up to it (collect side quests). */
 export const marker = (id, set, x, z, block, dy = 0) => ({ id, set, x, y: ground(x, z) + dy, z, block: mc(block) });
 /**

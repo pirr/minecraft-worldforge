@@ -151,10 +151,23 @@ function keyTick() {
 The key comes from a marker (M7), a fight reward, or an NPC. `keep` plus `lock` mean it is never
 lost.
 
-### M2 Two keys at once ★★
+### M2 Two keys at once ★★ (engine: twokeys.js)
 Two (or three) pressure plates 15–30 blocks apart, out of sight of each other. All of them must be
 held at the same moment. Count **players standing on the plate blocks**; it is more reliable than
-plate events.
+plate events. **Use the kit** - it does the counting, the solo way, progress, sounds and the flag:
+```js
+// structures.js (or quests.js): the keys, ids vault0, vault1
+import { keyFixtures } from "./build.js";
+export const FIXTURES = [...keyFixtures("vault", [[210, 30], [236, 30]], "plate")];   // "lever": levers on the ground
+// mechanics.js (or step_<id>.js)
+import { twoKeys } from "./twokeys.js";
+const vault = twoKeys({ flag: "vault", group: "vault", kind: "plate" });   // levers: kind: "lever", windowSec: 8
+TICKS.push(vault.tick);
+HANDLERS.vault = vault.press;
+export const done = vault.done;   // a step module only
+```
+Playthrough (one bot = solo): plates - `stand` on the plate `vault0` (x y z of the plate), then `expect`;
+levers - `press vault0; press vault1` (presses within the window count). What the kit does, by hand:
 ```js
 // structures.js FIXTURES: fixture("plate0", "vault", 210, 30, "minecraft:stone_pressure_plate"),
 //                         fixture("plate1", "vault", 236, 30, "minecraft:stone_pressure_plate")

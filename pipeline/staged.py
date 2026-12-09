@@ -1003,6 +1003,33 @@ def m11_note(name, i=None):
              "(dry ground under the stones that leads back to the bank is a walk, the check fails it). The top of the end stone is at most "
              "1 above where players stand on the bank; 1–2 blocks of air between stones, each next one at most 1 higher. siteY() is the "
              "first air block (where players stand): a stone block at siteY() is already 1 above the bank.")
+def kit_note(name, i=None):
+    """Engine kits (stability plan, phase 1): a mechanic the engine does whole (twokeys.js for M2) is pointed out to the agents
+    that build it - the keys to the structures/site/quests agent, the kit call to the step agent."""
+    out = []
+    for k, x in enumerate(STEPS):
+        if x.get("mechanic") != "M2": continue
+        d = x.get("details") or {}; kind = "lever" if "lever" in str(d.get("kind", "")).lower() else "plate"
+        grp = f"{x['id']}_keys"
+        if name in ("structures", "quests") or (name == "site" and (x.get("site") == i or any(p.get("site") == i for p in d.get("points", []) if isinstance(p, dict)))):
+            out.append(T(f"\n\nДВА КЛЮЧА M2 (шаг {x['id']}): ключи строит движок - в FIXTURES добавь ...keyFixtures(\"{grp}\", [[x, z], [x, z]], \"{kind}\") "
+                         "(из build.js) в точках плана (details.points), не fixture() по одному.",
+                         f"\n\nTWO KEYS M2 (step {x['id']}): the engine builds the keys - add ...keyFixtures(\"{grp}\", [[x, z], [x, z]], \"{kind}\") "
+                         "(from build.js) to FIXTURES at the plan's points (details.points), not single fixture() calls."))
+        if name == "step" and k == i:
+            ws = f", windowSec: {d['windowSec']}" if kind == "lever" and d.get("windowSec") else ""
+            play = (f"press {grp}0; press {grp}1" if kind == "lever" else f"stand <x y z плиты {grp}0>")
+            out.append(T(f"\n\nМЕХАНИКА M2 - готовый набор движка (twokeys.js), не пиши её сам:\n"
+                         f"import {{ twoKeys }} from \"./twokeys.js\";\nconst k = twoKeys({{ flag: \"{x['flag']}\", group: \"{grp}\", kind: \"{kind}\"{ws} }});\n"
+                         f"export const HANDLERS = {{}}; HANDLERS.{grp} = k.press;\nexport const TICKS = [k.tick];\nexport const done = k.done;\n"
+                         f"(группа - та, что у ключей в FIXTURES; если у них другая, возьми её). Соло, прогресс, звук и флаг набор делает сам. "
+                         f"Фрагмент прохождения (бот один = соло): {play}, потом expect.",
+                         f"\n\nMECHANIC M2 - a ready engine kit (twokeys.js), do not write it yourself:\n"
+                         f"import {{ twoKeys }} from \"./twokeys.js\";\nconst k = twoKeys({{ flag: \"{x['flag']}\", group: \"{grp}\", kind: \"{kind}\"{ws} }});\n"
+                         f"export const HANDLERS = {{}}; HANDLERS.{grp} = k.press;\nexport const TICKS = [k.tick];\nexport const done = k.done;\n"
+                         f"(the group is the one the keys have in FIXTURES; if theirs differs, use it). The kit does the solo way, progress, sound and the flag. "
+                         f"Playthrough fragment (one bot = solo): {play.replace('плиты', 'of plate')}, then expect."))
+    return "".join(out)
 def fixer(stage, base, fails, tried, n):
     return base + T(f"\n\nЭТО ПОПЫТКА {n}: проверка стенда после прошлой попытки нашла:\n", f"\n\nTHIS IS ATTEMPT {n}: the bench's check after the last attempt found:\n") + \
         "\n".join("- " + short(f, 800) for f in fails) + \
@@ -1132,7 +1159,7 @@ def run_stage(name, i=None):
     if name in ("structures", "site", "quests") and not REPAIR: BASE.update(norm(l) for l in lint()[0])
     for n in range(1, ATTEMPTS + 1):
         if (time.time() - T0) / 60 > LIMIT_MIN: log(event="TOTAL TIME CAP", stage=label); return False
-        base = prompt(name, i) + m11_note(name, i) + notes(label, name)
+        base = prompt(name, i) + m11_note(name, i) + kit_note(name, i) + notes(label, name)
         agent(label, n, base if n == 1 else fixer(name, base, fails, tried, n), allowed, MINUTES[name])
         t = time.time(); fails = loops() or gate()
         log(stage=label, attempt=n, event="gate", ok=not fails, seconds=round(time.time() - t), fails=[short(f, 500) for f in fails[:8]])
