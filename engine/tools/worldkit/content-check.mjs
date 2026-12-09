@@ -299,6 +299,17 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   }
   // ── quest blocks ─────────────────────────────────────────────────────────
   const fixtures = st.FIXTURES ?? [];
+  // a coordinate that is not a number (2026-12-09 wordless koschei: `const [gx, , gz] = TOWER.gate` on an [x, z] pair left gz
+  // undefined; the barrier's z was NaN and the only line was "the twist's barriers are not at the plan's site")
+  for (const [id, b] of Object.entries(st.BARRIERS ?? {}))
+    for (const [p, q] of b?.boxes ?? []) {
+      const bad = ["x", "y", "z"].filter((k) => !Number.isFinite(p?.[k]) || !Number.isFinite(q?.[k]));
+      if (bad.length) { E(`BARRIERS.${id}: its box ${JSON.stringify([p, q])} has ${bad.join(", ")} that is not a number - a destructured array is shorter than you think ([x, z] read as [x, y, z]?) or a name is undefined; the barrier is never placed`); break; }
+    }
+  for (const f of fixtures) {
+    const bad = ["x", "y", "z"].filter((k) => !Number.isFinite(f?.[k]));
+    if (bad.length) E(`FIXTURES ${f?.id}: ${bad.join(", ")} is not a number (${JSON.stringify({ x: f?.x, y: f?.y, z: f?.z })}) - a destructured array is shorter than you think ([x, z] read as [x, y, z]?) or a name is undefined`);
+  }
   // a target or a pot is shot: the block right over it must be open (2026-12-09 wordless morozko: pots on the ice wall's shelves
   // under spruce planks; lint was clean, the playthrough's arrow stopped on the shelf and the step agent could not move it)
   for (const f of fixtures) {

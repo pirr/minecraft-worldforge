@@ -165,12 +165,12 @@ export function checkPlan(pack, root, ctx, { fail, warn, ok }, helpers) {
   // ── twist: a barrier with the twist's flag near its site, and something sets the flag ──
   const T = P.twist;
   if (T?.flag) {
-    const tb = Object.values(barriers).filter((b) => b.openFlag === T.flag);
+    const tb = Object.entries(barriers).map(([id, b]) => ({ ...b, id })).filter((b) => b.openFlag === T.flag);
     const viaCode = new RegExp(`["'\`]${T.flag}["'\`]`).test(mechSrc) && /setBlock\(|setType\(|fill\(|openBarrier/.test(mechSrc);
     if (!tb.length && !viaCode) F("twist", `no barrier with openFlag "${T.flag}" (the plan's change: ${T.change})`);
     if (!setsFlag(T.flag)) F("twist", `nothing sets flag "${T.flag}" - the twist never happens`);
     const s = PS[T.site];
-    if (s && tb.length && !tb.some((b) => centre(b) && dxz(centre(b), [s.x, s.z]) <= s.r + 6)) F("twist", `its barriers are not at the plan's site ${T.site}`);
+    if (s && tb.length && !tb.some((b) => centre(b) && dxz(centre(b), [s.x, s.z]) <= s.r + 6)) F("twist", `its barriers are not at the plan's site ${T.site} (x ${s.x} z ${s.z}, r ${s.r}): ${tb.map((b) => centre(b) ? `${b.id ?? "?"} at ${centre(b).map(Math.round).join(" ")} (${Math.round(dxz(centre(b), [s.x, s.z]))} blocks from its centre)` : `${b.id ?? "?"}`).join(", ")} - a barrier the twist opens stands within r + 6 of the site`);
   }
 
   // ── side quests ──
@@ -189,13 +189,13 @@ export function checkPlan(pack, root, ctx, { fail, warn, ok }, helpers) {
   // ── finale: the world changes (barriers with the flag, solid blocks, near the site), something sets the flag ──
   const C = P.finale?.change;
   if (C?.flag) {
-    const fb = Object.values(barriers).filter((b) => b.openFlag === C.flag);
+    const fb = Object.entries(barriers).map(([id, b]) => ({ ...b, id })).filter((b) => b.openFlag === C.flag);
     const solid = fb.filter((b) => !/^(air|cave_air)$/.test(bare(b.openBlock ?? "air")));
     const n0 = cells(solid.length ? solid : fb);
     if (n0 < Math.min(C.blocks ?? 40, 200) * 0.6) F("finale", `the change "${C.flag}" moves ${n0} blocks - the plan says ~${C.blocks} (${C.what})`);
     if (!setsFlag(C.flag) && !steps.some((s) => s.flag === C.flag)) F("finale", `nothing sets flag "${C.flag}"`);
     const s = PS[C.site];
-    if (s && fb.length && !fb.some((b) => centre(b) && dxz(centre(b), [s.x, s.z]) <= s.r + 6)) F("finale", `its barriers are not at the plan's site ${C.site}`);
+    if (s && fb.length && !fb.some((b) => centre(b) && dxz(centre(b), [s.x, s.z]) <= s.r + 6)) F("finale", `its barriers are not at the plan's site ${C.site} (x ${s.x} z ${s.z}, r ${s.r}): ${fb.map((b) => centre(b) ? `${b.id ?? "?"} at ${centre(b).map(Math.round).join(" ")} (${Math.round(dxz(centre(b), [s.x, s.z]))} blocks from its centre)` : `${b.id ?? "?"}`).join(", ")} - a barrier the finale opens stands within r + 6 of the site`);
   }
 
   if (!n) ok(`plan: ${Object.keys(PS).length} sites, ${(P.steps ?? []).length} steps, ${Object.keys(P.fights ?? {}).length} fights, twist, side, finale as planned`);
