@@ -489,7 +489,13 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     // an arena's barrier is shut only while its fight runs (combat.js closes it at the start and opens it after); without
     // closed: false it stands shut from the start and the selftest fails (2026-12-09 wordless morozko: "barrier arena: expected
     // closed at start - its cells hold air x60" after story passed)
-    else if (f.arena && barriers[f.arena.barrier].closed !== false) E(`BARRIERS.${f.arena.barrier} (the arena of FIGHTS.${id}): an arena's barrier starts open - the fight closes it while it runs; add { closed: false } to its barrier(...) (in quests.js or structures.js)`);
+    else if (f.arena && barriers[f.arena.barrier].closed !== false) {
+      const ab = barriers[f.arena.barrier];
+      // a barrier with its own openFlag (a twist's or a gate's) is another barrier: { closed: false } would break that
+      // (2026-12-09 wordless koschei 3: the arena was pointed at the twist's koschei_zapor)
+      if (ab.openFlag) E(`story.js FIGHTS.${id}: arena.barrier "${f.arena.barrier}" is the barrier that flag "${ab.openFlag}" opens - an arena needs its own barrier: add one in the ring's gap with { closed: false } (it may share cells with ${f.arena.barrier}) and name it in arena.barrier`);
+      else E(`BARRIERS.${f.arena.barrier} (the arena of FIGHTS.${id}): an arena's barrier starts open - the fight closes it while it runs; add { closed: false } to its barrier(...) (in quests.js or structures.js)`);
+    }
     if (f.trigger === "side" && !SIDE.some((q) => q.type === "fight" && q.fight === id)) E(`${w}: trigger "side" but no side quest { type: "fight", fight: "${id}" }`);
   }
 
