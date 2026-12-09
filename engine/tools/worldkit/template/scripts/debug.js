@@ -170,7 +170,11 @@ async function selfTest() {
             for (let z = Math.min(p.z, q.z); z <= Math.max(p.z, q.z); z++) if (id({ x, y, z }) === b.block) return true;
         return false;
       });
-      ok(got === b.closed, `barrier ${k}: expected ${b.closed ? "closed" : "open"} at start`);
+      // say what stands there instead (2026-12-09 wordless morozko: "expected closed at start" and nothing else)
+      const seen = new Map();
+      for (const [p, q] of b.boxes) for (let x = Math.min(p.x, q.x); x <= Math.max(p.x, q.x); x++) for (let y = Math.min(p.y, q.y); y <= Math.max(p.y, q.y); y++) for (let z = Math.min(p.z, q.z); z <= Math.max(p.z, q.z); z++) { const t = id({ x, y, z }) ?? "unloaded"; seen.set(t, (seen.get(t) ?? 0) + 1); }
+      const [p0, q0] = b.boxes[0];
+      ok(got === b.closed, `barrier ${k}: expected ${b.closed ? "closed" : "open"} at start - its cells ${p0.x} ${p0.y} ${p0.z}..${q0.x} ${q0.y} ${q0.z} hold ${[...seen].map(([t, n]) => `${t.replace("minecraft:", "")} x${n}`).join(", ")}, want ${b.closed ? b.block.replace("minecraft:", "") : b.openBlock ?? "air"}${b.closed ? " (a later structure may clear them, or the barrier's y is off the ground: barriers are placed with the quests)" : ""}`);
     }
     for (const m of MARKERS) if (inside(m.x)) ok(id(m) === m.block, `marker ${m.id}: ${id(m)} at ${m.x} ${m.y} ${m.z} (want ${m.block})`);
     // a block that hangs on another (frame, button, lever, torch, ladder...) is not placed at all without its support: say so

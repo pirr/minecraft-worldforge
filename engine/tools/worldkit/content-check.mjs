@@ -352,6 +352,13 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     if (!n?.pos || !n.name) E(`story.js NPCS.${id}: needs name and pos (pos: site("<site>", dx, dz))`);
     else if (!inLand(n.pos.x, n.pos.z)) E(`story.js NPCS.${id}: pos ${Math.round(n.pos.x)} ${Math.round(n.pos.z)} is not inside a land`);
     const NPC_MOBS = ["npc", "villager_v2", "cat", "ocelot", "fox", "wolf", "parrot", "chicken", "cow", "mooshroom", "pig", "sheep", "rabbit", "donkey", "horse", "goat", "llama", "panda", "polar_bear", "frog", "turtle", "axolotl", "allay", "iron_golem", "snow_golem", "armadillo", "camel", "sniffer"];
+    // an NPC standing in water (2026-12-09 wordless morozko: the father stood in the camp's pond; only the step-0 selftest saw it)
+    if (n?.pos && inLand(n.pos.x, n.pos.z)) {
+      const x = Math.floor(n.pos.x), z = Math.floor(n.pos.z), col = geo.column(x, z), g = geo.ground(x, z);
+      const at = (y) => lastWriteAt(x, y, z) ?? (col.fluid && y <= geo.G + col.fluidTop ? col.fluid : "air");
+      const wet = [g, g + 1].filter((y) => /(^|:)(water|flowing_water|lava)$/.test(at(y)));
+      if (wet.length) E(`story.js NPCS.${id}: pos ${x} ${z} - the NPC would stand in ${at(wet[0]).replace("minecraft:", "")} (y ${wet.join(", ")}); move pos onto dry ground (site(site, dx, dz) a few blocks aside)`);
+    }
     if (n?.type && !NPC_MOBS.includes(String(n.type).replace(/^minecraft:/, ""))) E(`story.js NPCS.${id}.type "${n.type}": a character is one of ${NPC_MOBS.join(", ")} (they stand still and never hit back - 05)`);
   }
   L.forEach((l, i) => {
