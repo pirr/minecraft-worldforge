@@ -398,7 +398,16 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       const x = Math.floor(n.pos.x), z = Math.floor(n.pos.z), col = geo.column(x, z), g = geo.ground(x, z);
       const at = (y) => lastWriteAt(x, y, z) ?? (col.fluid && y <= geo.G + col.fluidTop ? col.fluid : "air");
       const wet = [g, g + 1].filter((y) => /(^|:)(water|flowing_water|lava)$/.test(at(y)));
-      if (wet.length) E(`story.js NPCS.${id}: pos ${x} ${z} - the NPC would stand in ${at(wet[0]).replace("minecraft:", "")} (y ${wet.join(", ")}); move pos onto dry ground (site(site, dx, dz) a few blocks aside)`);
+      // under water by design (Садко's sea tsar): only type "npc" stays on the floor - a villager or an animal floats up
+      // (measured 2026-12-09 on BDS 1.26.70: villager_v2 with slowness 255 rose to the surface of a 9-deep pool in 20 s, npc stayed)
+      const npcType = String(n.type ?? "npc").replace(/^minecraft:/, "");
+      if (wet.length && npcType === "npc" && !wet.some((y) => /lava/.test(at(y)))) {
+        // it must stand on the floor, not hang in the water (2026-12-08 sadko: "npc starik spot: stands on minecraft:water")
+        const py = Number.isFinite(n.pos.y) ? Math.floor(n.pos.y) : g;
+        if (/(^|:)(water|flowing_water|air)$/.test(at(py - 1))) E(`story.js NPCS.${id}: pos ${x} ${py} ${z} hangs in the water (${at(py - 1).replace("minecraft:", "")} under it) - an NPC under water stands on the floor: y ${g} there`);
+      }
+      else if (wet.length && !/lava/.test(at(wet[0]))) E(`story.js NPCS.${id}: pos ${x} ${z} is under water (y ${wet.join(", ")}) and its type is "${npcType}" - a villager or an animal floats up to the surface and leaves its place; under water only type "npc" stays on the floor (or move it onto dry ground)`);
+      else if (wet.length) E(`story.js NPCS.${id}: pos ${x} ${z} - the NPC would stand in ${at(wet[0]).replace("minecraft:", "")} (y ${wet.join(", ")}); move pos onto dry ground (site(site, dx, dz) a few blocks aside)`);
     }
     if (n?.type && !NPC_MOBS.includes(String(n.type).replace(/^minecraft:/, ""))) E(`story.js NPCS.${id}.type "${n.type}": a character is one of ${NPC_MOBS.join(", ")} (they stand still and never hit back - 05)`);
   }
@@ -1028,7 +1037,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
           if (f) return hit.push([what, x, y, z, f, [x + dx, yy, z + dz]]);
         }
       };
-      for (const [id, n] of Object.entries(NPCS)) if (n?.pos && landAt(n.pos.x) === li) at(`NPC ${id}`, n.pos.x, geo.ground(Math.floor(n.pos.x), Math.floor(n.pos.z)), n.pos.z, 3);
+      for (const [id, n] of Object.entries(NPCS)) if (n?.pos && landAt(n.pos.x) === li && String(n.type ?? "npc").replace(/^minecraft:/, "") !== "npc") at(`NPC ${id}`, n.pos.x, geo.ground(Math.floor(n.pos.x), Math.floor(n.pos.z)), n.pos.z, 3);
       CAMPS.forEach((c, i) => { if (c?.pos && landAt(c.pos.x) === li) at(`camp ${i}`, c.pos.x, geo.ground(Math.floor(c.pos.x), Math.floor(c.pos.z)), c.pos.z, 3); });
       for (const f of fixtures) if (/lever|_button|pressure_plate/.test(f.block ?? "") && landAt(f.x) === li) at(`fixture ${f.id}`, f.x, f.y, f.z, 1);
       for (const [what, x, y, z, f, w] of hit.slice(0, 4))

@@ -89,6 +89,8 @@ for (const [k, n] of Object.entries(N)) {
   const mob = String(n.mob ?? "").replace(/^minecraft:/, "");
   if (!mob) fail(`npc ${k}: mob - who ${n.name ?? k} is in the game: a cat for a cat, a wolf for a dog, a villager_v2 for a peasant, "npc" only for a person no mob fits (${[...NPC_MOBS].join(", ")})`);
   else if (!NPC_MOBS.has(mob)) fail(`npc ${k}: mob "${mob}" - one of ${[...NPC_MOBS].join(", ")} (they stand still and never hit back)`);
+  // under water only "npc" stays on the floor: a villager or an animal floats up (measured 2026-12-09)
+  else if (S[n.site]?.underwater && mob !== "npc") fail(`npc ${k}: stands in the underwater site ${n.site} as a "${mob}" - it would float up to the surface; under water a character is mob "npc" (or put it on the shore or a pier)`);
   if (!str(n.greets, 10)) fail(`npc ${k}: greets - the first line they say`);
 }
 const names = new Set([...Object.values(N).map((n) => low(n.name)), ...Object.values(N).flatMap((n) => words(n.name).filter((w) => w.length >= 4)), low(W.title), ...words(W.title).filter((w) => w.length >= 4)]);

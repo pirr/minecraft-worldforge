@@ -232,7 +232,13 @@ async function selfTest() {
       ok(below !== "minecraft:air" && !/water|lava/.test(below ?? "") && free(at) && free(head), `${what}: stands on ${below}, in ${at}/${head}`);
     };
     for (const c of CAMPS) if (inside(c.pos.x)) standable(c.pos, `camp ${c.name} spawn`);
-    for (const [k, n] of Object.entries(NPCS)) if (inside(n.pos.x)) standable(n.pos, `npc ${k} spot`);
+    // an NPC of type "npc" may stand under water (it stays on the floor; a villager or an animal floats up - 2026-12-09)
+    for (const [k, n] of Object.entries(NPCS)) if (inside(n.pos.x)) {
+      const fl = { x: Math.floor(n.pos.x), y: n.pos.y, z: Math.floor(n.pos.z) };
+      const under = String(n.type ?? "npc").replace("minecraft:", "") === "npc" && /water/.test(id(fl) ?? "") && /water/.test(id({ ...fl, y: fl.y + 1 }) ?? "");
+      if (under) { const below = id({ ...fl, y: fl.y - 1 }); ok(below && !/air|water|lava/.test(below), `npc ${k} spot: under water on ${below} - it needs a solid floor`); }
+      else standable(n.pos, `npc ${k} spot`);
+    }
     // a boss of each kind can be spawned
     for (const [fid, f] of Object.entries(FIGHTS)) {
       if (!f.boss || !inside(f.boss.at[0])) continue;

@@ -435,7 +435,10 @@ marks that site `underwater: true`. Tested on a server (2026-12-06):
   the zone; it lasts 3 s, so it ends soon after they leave.
 - **Under water work:** buttons, levers, pressure plates (FIXTURES) and markers (`sea_pickle`,
   `prismarine`, `sea_lantern`...) on the lake floor; a fight step with `drowned` (spawns in the lake).
-  NPCs stand on the shore or a pier, not in the water.
+  NPCs stand on the shore or a pier, or **on the floor as type `npc`** (the sea tsar on his throne):
+  under water a villager or an animal floats up to the surface (measured 2026-12-09: villager_v2
+  with slowness 255 rose from a 9-deep floor in 20 s, `npc` stayed). `site(id, dx, dz)` gives the
+  site's level - over a lake that is the surface: give an underwater NPC the floor's y.
 - **Playthrough:** `tpto x y z` to the lake floor works (lint counts swimming as reachable).
 ```js
 // map.js
