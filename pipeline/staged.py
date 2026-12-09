@@ -109,6 +109,25 @@ STEPS = PLAN["steps"]
 # ── split structures: site_<id>.js per place + quests.js, structures.js written from them ──
 def split_world(): return os.path.exists(f"{S}/{SC}/quests.js")
 def site_files(): return sorted(f for f in os.listdir(f"{S}/{SC}") if re.fullmatch(r"site_\w+\.js", f))
+def site_card(f):
+    """A site module for a prompt that only reads it (the quests stage): its comments and data, the bodies of its functions left
+    out. 2026-12-09 wordless koschei: the whole site code was ~50 KB of the 97 KB quests prompt and the stage hit the context cap
+    in 22 minutes; the quests agent needs the places (exported points, the header card), not the blocks."""
+    t, out, i = rd(f"{SC}/{f}"), [], 0
+    lines = t.split("\n")
+    while i < len(lines):
+        l = lines[i]
+        if re.match(r"(export\s+)?(async\s+)?function\s+\w+", l):
+            depth, j = 0, i
+            while j < len(lines):
+                depth += lines[j].count("{") - lines[j].count("}")
+                if depth <= 0 and "{" in "".join(lines[i:j + 1]): break
+                j += 1
+            out.append(l.split("{")[0].rstrip() + " { /* body left out - read the file if you need it */ }")
+            i = j + 1; continue
+        if not re.match(r"import\s", l): out.append(l)
+        i += 1
+    return "\n".join(out)
 STRUCT_FILES = [rf"{SC}/structures\.js", rf"{SC}/site_\w+\.js", rf"{SC}/quests\.js"]
 def aggregate():
     """structures.js of a split world: the camp, each site module's build() and PREFABS, quests.js's quest blocks and WALLS."""
@@ -560,7 +579,7 @@ def prompt(stage, i=None):
 {api("build.js", "geo.js", "gen.js")}
 
 ПОСТРОЙКИ МЕСТ:
-{chr(10).join("// " + f + chr(10) + src(SC + "/" + f) for f in site_files())}
+{chr(10).join("// " + f + chr(10) + site_card(f) for f in site_files())}
 
 СЕЙЧАС quests.js:
 {src(SC + "/quests.js")}"""
@@ -772,7 +791,7 @@ FUNCTIONS (API.md):
 {api("build.js", "geo.js", "gen.js")}
 
 THE PLACES' BUILDINGS:
-{chr(10).join("// " + f + chr(10) + src(SC + "/" + f) for f in site_files())}
+{chr(10).join("// " + f + chr(10) + site_card(f) for f in site_files())}
 
 quests.js NOW:
 {src(SC + "/quests.js")}"""
