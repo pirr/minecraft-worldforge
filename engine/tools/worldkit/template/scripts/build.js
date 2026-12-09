@@ -62,6 +62,47 @@ export function crossWall(x, z0, z1, wall = "cobblestone", h = 3) {
     box(x, G + c.h + 1, z, x, G + top + h, z, wall);
   }
 }
+/**
+ * A fight arena in one call: a ring wall of radius r round (cx, cz) that stands on the ground at every block (h blocks above
+ * the highest ground next to it, down to the ground or the bed of the water - no hole under it on a slope, nowhere to hop
+ * over it from a higher spot inside), a 3-wide gap on side `gap`, and the barrier that closes that gap (starts open: the fight
+ * closes it while it runs, 07). opts: { h: 3, wall: "cobblestone", gate: "iron_bars", gap: "s", floor: y (a built floor: the
+ * wall goes from it, or from the ground if that is lower), openFlag, ... (more barrier options) }
+ *   export const ARENA = arena(120, 4, 11, { gap: "w" });
+ *   export const STRUCTURES = [..., [120, () => ARENA.build()]];
+ *   export const BARRIERS = { ..., arena_hall: ARENA.barrier };
+ *   story.js FIGHTS.hall: { center: [120, 4], radius: 11, arena: { barrier: "arena_hall", r: 11, entry: ARENA.entry }, ... }
+ * ARENA.gap is [x, z] of the gap's middle, ARENA.entry the spot just outside it (where players come from).
+ */
+export function arena(cx, cz, r, opts = {}) {
+  const { h = 3, wall = "cobblestone", gate = "iron_bars", gap = "s", floor, ...bopts } = opts;
+  const n = Math.ceil(r) + 1, cells = [], gapCells = [];
+  const inGap = (dx, dz) => (gap === "n" && dz < 0 && Math.abs(dx) <= 1) || (gap === "s" && dz > 0 && Math.abs(dx) <= 1) ||
+    (gap === "e" && dx > 0 && Math.abs(dz) <= 1) || (gap === "w" && dx < 0 && Math.abs(dz) <= 1);
+  for (let dx = -n; dx <= n; dx++)
+    for (let dz = -n; dz <= n; dz++) {
+      const d = Math.hypot(dx, dz);
+      if (d < r - 0.5 || d >= r + 0.5) continue;
+      (inGap(dx, dz) ? gapCells : cells).push([cx + dx, cz + dz]);
+    }
+  // the surface at a column: water counts as its top, a built floor as its height
+  const surf = (x, z) => { const c = column(x, z); return G + (c.fluid ? Math.max(c.h, c.fluidTop) : c.h) + 1; };
+  const bottom = (x, z) => { const c = column(x, z); return Math.min(G + c.h + 1, floor ?? Infinity); };
+  const top = (x, z) => {
+    let s = floor ?? -Infinity;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s = Math.max(s, surf(x + a, z + b));
+    return s + h - 1;
+  };
+  const [gx, gz] = ringGap(cx, cz, r, gap);
+  const xs = gapCells.map((c) => c[0]), zs = gapCells.map((c) => c[1]);
+  const y0 = Math.min(...gapCells.map(([x, z]) => bottom(x, z))), y1 = Math.max(...gapCells.map(([x, z]) => top(x, z)));
+  const out = { n: [0, -2], s: [0, 2], e: [2, 0], w: [-2, 0] }[gap];
+  return {
+    center: [cx, cz], r, gap: [gx, gz], entry: [gx + out[0], gz + out[1]],
+    build() { for (const [x, z] of cells) box(x, bottom(x, z), z, x, top(x, z), z, mc(wall)); },
+    barrier: barrier(Math.min(...xs), y0, Math.min(...zs), Math.max(...xs), y1, Math.max(...zs), gate, { closed: false, onlyAir: true, ...bopts }),
+  };
+}
 /** The gate in the gap of crossWall(x, z0, z1): a BARRIERS entry 2 blocks high on the lowest ground of the gap. */
 export function crossGate(x, z0, z1, gate = "oak_fence_gate", opts = {}) {
   const y = Math.min(...Array.from({ length: z1 - z0 + 1 }, (_, k) => ground(x, z0 + k)));
