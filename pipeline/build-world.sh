@@ -33,6 +33,7 @@ wf_engine_snapshot "$R" || { echo "could not snapshot the engine"; exit 1; }
 # the agent's model list follows this build's settings (a queue line may change the model, the URL or the context)
 python3 "$P/lib/gen-models.py" >/dev/null || { echo "could not write the model list"; exit 1; }
 wf_llm_start || { echo "the model server did not start"; exit 1; }
+wf_run_info_server "$R"
 
 # ── planner workspace: only what the planner needs ──
 PW=$WF_PLAN_WS; wf_rm "$PW"; mkdir -p "$PW/docs"

@@ -48,6 +48,7 @@ echo "{\"run\": \"$RUN\", \"stage\": \"$LABEL\"}" >"$R/resumed-from.json"
 wf_engine_snapshot "$R" || { echo "could not snapshot the engine"; exit 1; }
 python3 "$P/lib/gen-models.py" >/dev/null || { echo "could not write the model list"; exit 1; }
 wf_llm_start || { echo "the model server did not start"; exit 1; }
+wf_run_info_server "$R"
 
 export PLAN_SRC=$R/plan.json SHEET_SRC=$R/sheet.txt
 mark "builder (staged, resumed from $LABEL of $(basename "$RUN")): building the world"

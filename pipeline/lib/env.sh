@@ -121,6 +121,20 @@ wf_unlock_model() {
 }
 
 # what a run was made with: code version and model settings -> <run>/run-info.json (read by pipeline/results.py)
+# The model server that answered this run (container and image on the port of WF_BASE_URL), added to run-info.json once
+# wf_llm_start has run: the server can change between runs of one queue (2026-12-09: ref-1209b went from Basalt to Strata
+# Balanced at build 5 when serve.sh changed its default).
+wf_run_info_server() {
+  [ -f "$1/run-info.json" ] || return 0
+  local port; port=$(printf '%s' "${WF_BASE_URL:-}" | sed -nE 's#^https?://[^/:]+:([0-9]+).*#\1#p')
+  local srv=""; [ -n "$port" ] && srv=$(docker ps --filter "publish=$port" --format '{{.Names}} {{.Image}}' 2>/dev/null | head -1)
+  python3 - "$1/run-info.json" "$srv" <<'PY2'
+import json, sys
+p, srv = sys.argv[1], sys.argv[2]
+info = json.load(open(p)); info["model_server"] = srv or "unknown"
+json.dump(info, open(p, "w"), indent=1, ensure_ascii=False)
+PY2
+}
 wf_run_info() {  # $1 = run folder, $2 = sheet file
   python3 - "$1/run-info.json" "$2" <<'PY'
 import json, os, subprocess, sys, time
