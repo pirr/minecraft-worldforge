@@ -2,6 +2,8 @@
 // A repair applies only while the spot it moved is still the one in story.js ("was"): move the NPC in story.js and it is dropped.
 // NPC_POS: { <npc id>: { was: [x, y, z], now: [x, y, z] } }   CAMP_POS: { <camp name>: { was, now } }
 // WALLS: [{ barrier: <id>, boxes: <its boxes>, x, z0, z1 }] - a crossWall(x, z0, z1) round a gate players could walk around
+// SUPPORTS: [{ fixture: <id>, pos: [x, y, z], block, facing?: 1, at?: [x, y, z], with?: <block> }] - a button/frame that hung on air
 export const NPC_POS = {};
 export const CAMP_POS = {};
 export const WALLS = [];
+export const SUPPORTS = [];

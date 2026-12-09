@@ -11,6 +11,9 @@
 //   open gates      "structures.js barrier B: players can walk around it (from ..." for a gate 1-3 blocks thick in x (a gate on the
 //                    way along the land): a crossWall at its x with the gap where the gate is -> fixes.js WALLS. Kept only when
 //                    that line is gone and lint has no more failures than before (a wall that cuts off a place is taken back)
+//   hanging fixtures "structures.js fixture F: <button/frame> with facing_direction D ... hangs on X Y Z, which is not solid": with
+//                    D 0 (under the block above) and solid ground under it -> facing 1 (on the ground); else a stone at X Y Z to
+//                    hang on -> fixes.js SUPPORTS. Kept only when lint gets better (a block that closes a way is taken back)
 // Then lint runs again (at most 3 rounds: a moved NPC can uncover the next problem).
 import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdtempSync, readdirSync, copyFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +27,7 @@ const pack = args[0] && resolve(args[0]);
 if (!pack || !existsSync(join(pack, "manifest.json"))) { console.error("usage: node tools/worldkit/autofix.mjs addon/<id>_bp [--playthrough <file>] [--only npc,playthrough,walls] [--dry]"); process.exit(2); }
 const opt = (k) => { const i = args.indexOf(k); return i > 0 ? args[i + 1] : undefined; };
 const DRY = args.includes("--dry");
-const ONLY = opt("--only") ? new Set(opt("--only").split(",")) : null;   // kinds: npc, playthrough, walls
+const ONLY = opt("--only") ? new Set(opt("--only").split(",")) : null;   // kinds: npc, playthrough, walls, supports
 const id = basename(pack).replace(/_bp$/, "");
 const ROOT = resolve(HERE, "../..");
 const PT = resolve(opt("--playthrough") ?? join(ROOT, `tools/${id}-playthrough.sh`));
@@ -40,12 +43,14 @@ function readFixes() {
   const get = (k) => { const m = new RegExp(`export const ${k} = (\\{.*\\});`).exec(t); try { return m ? JSON.parse(m[1]) : {}; } catch { return {}; } };
   const walls = /export const WALLS = (\[.*\]);/.exec(t);
   let W = []; try { W = walls ? JSON.parse(walls[1]) : []; } catch {}
-  return { NPC_POS: get("NPC_POS"), CAMP_POS: get("CAMP_POS"), WALLS: W };
+  const sup = /export const SUPPORTS = (\[.*\]);/.exec(t);
+  let SP = []; try { SP = sup ? JSON.parse(sup[1]) : []; } catch {}
+  return { NPC_POS: get("NPC_POS"), CAMP_POS: get("CAMP_POS"), WALLS: W, SUPPORTS: SP };
 }
 function writeFixes(f) {
   const t = existsSync(FIXES) ? readFileSync(FIXES, "utf8") : "";
   const head = t.split("\n").filter((l) => l.startsWith("//")).join("\n") || "// Repairs made by the bench (tools/worldkit/autofix.mjs), not by hand: data only, repairs.js applies them.";
-  writeFileSync(FIXES, `${head}\nexport const NPC_POS = ${JSON.stringify(f.NPC_POS)};\nexport const CAMP_POS = ${JSON.stringify(f.CAMP_POS)};\nexport const WALLS = ${JSON.stringify(f.WALLS ?? [])};\n`);
+  writeFileSync(FIXES, `${head}\nexport const NPC_POS = ${JSON.stringify(f.NPC_POS)};\nexport const CAMP_POS = ${JSON.stringify(f.CAMP_POS)};\nexport const WALLS = ${JSON.stringify(f.WALLS ?? [])};\nexport const SUPPORTS = ${JSON.stringify(f.SUPPORTS ?? [])};\n`);
 }
 
 const fixed = [];
@@ -132,10 +137,41 @@ async function walls(out) {
   return o2;
 }
 
+// buttons and frames hanging on air: turned onto the ground under them, or a block to hang on
+async function supports(out) {
+  if ((ONLY && !ONLY.has("supports")) || DRY) return out;
+  const ms = [...out.matchAll(/^FAIL structures\.js fixture (\w+): (\S+) with facing_direction (\d)( \(none given[^)]*\))? hangs on (-?\d+) (-?\d+) (-?\d+), which is not solid/gm)];
+  if (!ms.length) return out;
+  const f = readFixes(), keep = JSON.stringify(f), added = [];
+  const groundUnder = (fx) => !new RegExp(`fixture ${fx}: nothing solid under it`).test(out);
+  const FX = await fixtures();
+  for (const m of ms) {
+    const fx = FX.find((x) => x.id === m[1]); if (!fx || f.SUPPORTS.some((r) => r.fixture === m[1])) continue;
+    const pos = [Math.floor(fx.x), Math.floor(fx.y), Math.floor(fx.z)], block = m[2];
+    const r = +m[3] === 0 && groundUnder(m[1]) ? { fixture: m[1], pos, block, facing: 1 } : { fixture: m[1], pos, block, at: [+m[5], +m[6], +m[7]] };
+    f.SUPPORTS.push(r); added.push(r);
+  }
+  if (!added.length) return out;
+  writeFixes(f);
+  const o2 = lint();
+  if (failures(o2) >= failures(out)) { writeFixes(JSON.parse(keep)); return out; }
+  for (const r of added) note("support", `fixture ${r.fixture}`, `${r.block} hangs on air`, r.facing !== undefined ? `facing_direction ${r.facing} (on the ground)` : `stone at ${r.at.join(" ")}`);
+  return o2;
+}
+async function fixtures() {
+  const tmp = mkdtempSync(join(tmpdir(), "autofix-"));
+  try {
+    for (const f of readdirSync(join(pack, "scripts"))) if (f.endsWith(".js")) copyFileSync(join(pack, "scripts", f), join(tmp, f));
+    writeFileSync(join(tmp, "package.json"), '{"type":"module"}');
+    return (await import(join(tmp, "structures.js"))).FIXTURES ?? [];
+  } catch { return []; } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
 let out = lint();
 const before = (out.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? "?";
 for (let r = 0; r < 3 && !DRY; r++) { if (!round(out)) break; out = lint(); }
 out = await walls(out);
+out = await supports(out);
 if (DRY) round(out);
 const left = (out.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? "?";
 console.log(`autofix: ${fixed.length} fix(es)${DRY ? " (dry run, nothing written)" : ""}; lint: ${before} -> ${left} failure(s)`);

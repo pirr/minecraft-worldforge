@@ -168,7 +168,7 @@ def lint(keep_pt=False):
     # auto-repair of NPC and camp spots and of gates players walk around (autofix.mjs -> fixes.js); the playthrough's spots are
     # snap_spots()' job (fragments)
     if os.environ.get("AUTOFIX", "1") == "1":
-        _, fx = sh(f"node tools/worldkit/autofix.mjs addon/{ID}_bp --only npc,walls 2>&1", 300)
+        _, fx = sh(f"node tools/worldkit/autofix.mjs addon/{ID}_bp --only npc,walls,supports 2>&1", 300)
         for l in fx.split("\n"):
             if l.startswith("FIXED"): log(event="autofix", fix=l[6:300])
     try: _, o = sh(f"WORLDKIT_MAX_PROBLEMS=2000 node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)

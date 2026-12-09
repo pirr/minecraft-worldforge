@@ -12,7 +12,8 @@ node tools/worldkit/geocheck.mjs addon/<id>_bp    # every road, stair, tunnel, r
 `node tools/worldkit/autofix.mjs addon/<id>_bp` repairs what lint already knows the numbers for: an NPC or a camp
 spawn inside a block or in the air (moved to the nearest spot it can stand on, recorded in scripts/fixes.js - do not edit
 that file), a walk/stand/tpto/arrow target of the playthrough a few blocks off the spot players reach, and a gate on the
-way along a land that players walk around (a wall across the land at its x, kept only when lint gets better). verify.sh runs it
+way along a land that players walk around (a wall across the land at its x, kept only when lint gets better), a button or
+frame hanging on air (turned onto the ground under it, or a stone where it hangs, kept only when lint gets better). verify.sh runs it
 first and prints a FIXED line for each change.
 Both must end with `0 failure(s)` / `no problems`. Lines marked `QUALITY` (texts, riddle style, the playing
 time, tuning of fights and stones) do not count as failures: fix them when you can, they lower the world's score but
