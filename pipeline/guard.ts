@@ -131,6 +131,27 @@ const CMD_SECONDS_MAX = Number(process.env.WF_CMD_SECONDS_MAX ?? 1800); // a lon
 const CAP_HIT = /MemoryError|Cannot allocate memory|out of memory|bad_alloc|heap out of memory|timed out|timeout:\d+/i;
 const CAP_WHY = `\n[worldforge guard] each command is capped at ${CMD_MEM_GB} GB of memory and ${CMD_SECONDS} s (${CMD_SECONDS_MAX} s with an explicit timeout). If this was your own probe script: a search over the map with no bound (a BFS from a centre over open ground) never ends - bound it by a radius and stop at the first cell outside; for arenas, barriers and who can walk where, read the lint line first - it names the cell and the block (node tools/worldkit/lint.mjs).`;
 
+// loop detector (stability plan, phase 2) for every agent of a run: 2026-12-09 morozko story-to-structures, 305 calls in 25 min -
+// seven copies of the world in /tmp/ta../tg and the same sed on the arena's barrier again and again, until the context cap.
+// A 4th copy of the pack under /tmp is blocked; a command run 5 times in its last 8 is blocked once (with what to do instead).
+const MAX_COPIES = Number(process.env.WF_MAX_WORLD_COPIES ?? 3);
+const copyDirs = new Set<string>();
+const recent: string[] = [];
+const coreCmd = (c: string) => c.replace(/^\s*ulimit\s+-d\s+\d+\s+2>\/dev\/null\s*\n/, "").replace(/^\s*cd\s+\S+\s*&&\s*/, "").replace(/\s+/g, " ").trim();
+export function worldCopy(cmd: string): string | undefined {
+  for (const part of cmd.split(/[;&|\n]+/)) {
+    const t = part.trim().split(/\s+/);
+    const i = t.findIndex((w) => /^(cp|rsync)$/.test(w));
+    if (i < 0) continue;
+    const args = t.slice(i + 1).filter((w) => !w.startsWith("-"));
+    const dest = args[args.length - 1] ?? "";
+    if (args.length >= 2 && /^\/tmp\//.test(dest) && args.slice(0, -1).some((a) => /(^|\/)(addon\/?|addon\/\w+_bp\/?|\w+_bp\/?|\w+_bp\/scripts\/?)$/.test(a)))
+      return dest.replace(/\/+$/, "").split("/").slice(0, 3).join("/");
+  }
+}
+const LOOP_WHY = (n: string) => `you ran this command ${n} - it does not get you further. Stop and change the approach: read the FAIL line again (it names the cell and the block), look at the world with node tools/worldkit/terrain.mjs, and for an arena use arena(cx, cz, r, { gap }) from build.js (tools/worldkit/API.md)`;
+const COPY_WHY = `this would be copy number ${MAX_COPIES + 1} of the world under /tmp - probing copies of the world is how agents run out of time. Work in the project itself: lint names the cell and the block of each problem; node tools/worldkit/terrain.mjs shows the ground; an arena is one call, arena(cx, cz, r, { gap }) (build.js)`;
+
 export default function (pi: ExtensionAPI) {
   pi.on("tool_result", async (event) => {
     if (event.toolName !== "bash") return;
@@ -156,6 +177,12 @@ export default function (pi: ExtensionAPI) {
       if (!reason && engineWrite(cmd)) reason = ENGINE_WRITE_WHY;
       if (!reason && NO_ENGINE && (ENGINE_READ.test(cmd) || engineRenamed(cmd))) reason = ENGINE_WHY;
       if (!reason && NO_ENGINE && CHECK_READ.test(cmd)) reason = CHECK_WHY;
+      const copy = !reason ? worldCopy(cmd) : undefined;
+      if (copy && !copyDirs.has(copy)) { if (copyDirs.size >= MAX_COPIES) reason = COPY_WHY; else copyDirs.add(copy); }
+      if (!reason) {
+        const c = coreCmd(cmd); recent.push(c); if (recent.length > 8) recent.shift();
+        if (c.length > 8 && recent.filter((x) => x === c).length >= 5 && !/(lint|geocheck|terrain|lookup)\.mjs|verify\.sh/.test(c)) { reason = LOOP_WHY("5 times in your last 8 commands"); recent.length = 0; }
+      }
       if (!reason && homeEscape(cmd))
         reason = /\.cache\/worldkit/.test(cmd) && !cmd.includes(CACHE.replace(HOME, ""))
           ? `that worldkit cache belongs to other servers - this run's cache is ${CACHE} (bot log: ${CACHE}/bot-TestBot.log)`
