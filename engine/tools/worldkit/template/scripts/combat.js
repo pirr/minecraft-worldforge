@@ -8,8 +8,10 @@ import { log, ow, rand, mcId, title, sound, bar, everyone } from "./util.js";
 import { bossAttach, bossDetach, bossPhase } from "./bossmoves.js";
 
 const live = {}; // fight id -> runtime state
-const hooks = { done: () => {} };
-export const onFightDone = (fn) => (hooks.done = fn);
+const doneFns = []; // every listener of a won fight (the campaign's first: it marks the fight and finishes its step)
+/** Adds fn(id, players) to the listeners of a won fight. Each listener runs (2026-12-09 sadko: a world's own
+ * onFightDone replaced the campaign's, the fight step never finished). */
+export const onFightDone = (fn) => void doneFns.push(fn);
 
 const AIRLIKE = new Set(["minecraft:air", "minecraft:water", "minecraft:short_grass", "minecraft:fern", "minecraft:snow_layer", "minecraft:waterlily", "minecraft:deadbush", "minecraft:web"]);
 
@@ -365,10 +367,12 @@ function finish(id, f, st, inside) {
   Object.assign(st, fresh(), { s: "done" });
   delete resumeAt[id];
   for (const p of inside) sound(p, f.boss ? "random.totem" : "random.levelup");
-  try {
-    hooks.done(id, inside);
-  } catch (e) {
-    log(`fight done hook ${id}: ${e}\n${e?.stack}`);
+  for (const fn of doneFns) {
+    try {
+      fn(id, inside);
+    } catch (e) {
+      log(`fight done hook ${id}: ${e}\n${e?.stack}`);
+    }
   }
 }
 
@@ -393,7 +397,7 @@ function sweepStrays() {
   strays = next;
 }
 
-/** Called every 10 ticks. canStart(id) decides whether an idle fight may begin. */
+/** The campaign's fight loop, called every 10 ticks (campaign.js only: a second caller starts fights out of turn). canStart(id) decides whether an idle fight may begin. */
 export function tickFights(canStart) {
   const now = system.currentTick;
   if (now % 100 < 10) sweepStrays();

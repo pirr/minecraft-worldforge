@@ -335,6 +335,9 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   const objLit = /export\s+const\s+HANDLERS\s*=\s*\{([\s\S]*?)\n\};/.exec(mech);
   if (objLit) for (const m of objLit[1].matchAll(/^\s*(\w+)\s*[:(]/gm)) handlerNames.add(m[1]);
   if (!/export\s+const\s+HANDLERS\b/.test(mech)) E("mechanics.js must export HANDLERS (export const HANDLERS = {})");
+  // the campaign's own fight loop and reset, called from world code (2026-12-09 sadko reference: a leftover diagnostic in
+  // mechanics.js ran tickFights(() => true) every second - fights started anywhere, out of turn, and were abandoned)
+  for (const m of mech.matchAll(/\b(tickFights|resetAllFights)\s*\(/g)) { E(`mechanics code calls ${m[1]}() - that is the campaign's own (campaign.js runs it); a second call starts or clears fights out of turn. Remove it (start a manual fight with startFight(id))`); break; }
   // a step module's handler group with no FIXTURES at all: nothing in the world calls it (2026-12-09 wordless morozko: quests.js
   // made the pots from site_el.js POTS, which its build function fills - at import it is [], so the pots step had no pots, lint
   // saw none, and the playthrough's arrows hit nothing)

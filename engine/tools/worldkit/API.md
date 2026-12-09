@@ -76,16 +76,16 @@ use a `flag` step + MARKERS + a TICK that counts `state().got` (recipe: `node to
 
 ## combat.js - fights (startFight for trigger "manual", isActive, onFightDone)
 
-- `onFightDone(fn)`
+- `onFightDone(fn)` - Adds fn(id, players) to the listeners of a won fight; every listener runs (the campaign's marks the fight and finishes its step).
 - `spawnMob(spec, loc, tag = "tpl_mob")`
 - `spawnGroup(specs, points, nPlayers, tag)`
 - `fightState(id)`
 - `isActive(id)`
 - `startFight(id)`
 - `stopFight(id, done = false)` - Removes the fight's monsters and opens its arena (players left or campaign reset).
-- `resetAllFights()`
+- `resetAllFights()` - campaign.js only (the campaign reset).
 - `markDone(id)`
-- `tickFights(canStart)` - Called every 10 ticks. canStart(id) decides whether an idle fight may begin.
+- `tickFights(canStart)` - The campaign's fight loop, called every 10 ticks (campaign.js only: a second caller starts fights out of turn).
 - `bossBarFor(player)` - Boss health bar text for a player standing in a boss fight, if any.
 - `arenaFightIn(land)` - True while an arena fight is running in that land (no night riders then).
 - `aliveCount(id)`
