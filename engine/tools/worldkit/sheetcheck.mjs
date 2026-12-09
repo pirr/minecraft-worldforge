@@ -191,6 +191,7 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
   // ── the playthrough: every move must be a place a player can stand on and walk to ──
   const pt = join(root, "tools", `${id}-playthrough.sh`);
   if (!existsSync(pt) || !reachable("all")) return;
+  const PLANJ = (() => { try { const pp = join(root, "PLAN.json"); return existsSync(pp) ? JSON.parse(readFileSync(pp, "utf8")) : null; } catch { return null; } })();
   let m = 0;
   const RA = reachable("all"), RS = reachable("start") ?? RA;
   const R = { has: (...a) => RA.has(...a) || RS.has(...a), cols: { get: (k) => { const v = [...(RA.cols.get(k) ?? []), ...(RS.cols.get(k) ?? [])]; return v.length ? v : undefined; } } };
@@ -224,6 +225,13 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
             else if (!best || yy > best[1]) best = [x + ddx, yy, z + ddz];
           }
         if (best && !level && !JUMPS.some(([a, b, c]) => jumpable(a, b, c))) {
+          // players may get up there with the movement kit (M36: wind charge, slime, bubble lift, pearl): the bot can't throw, it
+          // teleports (03 M36). 2026-12-09 wordless koschei: the vault step walked up the oak's wind-charge ledges, this line sent
+          // it to the structures stage, which built a staircase round the oak for 30 minutes.
+          if (/\bM36\b|wind_charge|ender_pearl/.test(JSON.stringify(PLANJ ?? {}))) {
+            m++; fail(`playthrough line ${i + 1}: \`${mm[1]} ${x} ${y} ${z}\` - ${sy - best[1]} blocks above the highest spot players walk to within 4 blocks (${best.join(" ")}). If players get up there with the movement kit of the plan (M36: wind charge, slime pad, bubble lift, pearl), write \`tpto ${x} ${y} ${z}\` - the bot can't throw (03 M36) - and do not build stairs that make the kit useless. With no kit there, lower the blocks or add steps 1 block apart (structures)`);
+            continue;
+          }
           m++; fail(`playthrough line ${i + 1}: \`${mm[1]} ${x} ${y} ${z}\` - too high to jump onto: a player would stand on these blocks at y ${sy}, ${sy - best[1]} blocks above the highest spot players reach within 4 blocks (${best.join(" ")}), and a jump goes 1 block up at most. Other numbers in the script will not help - the blocks are too high: lower them (structures.js builds stepping stones and ledges; siteY() is where players stand, not the ground block) so players stand on them at most 1 above y ${best[1]}, then walk/stand at the new height`);
           continue;
         }
