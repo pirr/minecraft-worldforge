@@ -176,7 +176,16 @@ async function selfTest() {
     // a block that hangs on another (frame, button, lever, torch, ladder...) is not placed at all without its support: say so
     // (2026-12-09 wordless koschei: "minecraft:air at 51 -58 -24 (want minecraft:glow_frame)" and nothing about why)
     const HANGS = /frame|button|lever|torch|ladder|vine|sign|banner|tripwire_hook|lantern|bell|pointed_dripstone|amethyst_cluster|bud/;
-    for (const f of FIXTURES) if (inside(f.x)) ok(id(f) === f.block, `fixture ${f.id}: ${id(f)} at ${f.x} ${f.y} ${f.z} (want ${f.block})${id(f) === "minecraft:air" && HANGS.test(f.block) ? ` - ${f.block} hangs on a neighbouring block and is not placed without one: put a full solid block on the side it faces away from (its facing_direction/attachment state), or a block under it` : ""}`);
+    // name the block it hangs on (2026-12-09 koschei rerun: a button with facing_direction 0 - under the block above - was
+    // moved onto a platform by a structures agent who read "put a full block under it"; it still hung from the air above)
+    const hangHint = (f) => {
+      const fd = f.states?.facing_direction;
+      if (!/frame|_button/.test(f.block) || fd === undefined) return ` - ${f.block} hangs on a neighbouring block and is not placed without one: put a full solid block where it attaches (its facing/attachment state says which side)`;
+      const [dx, dy, dz] = [[0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]][fd] ?? [0, 1, 0];
+      const name = ["under the block above it", "on the block below it", "on the block south of it (z+1)", "on the block north of it (z-1)", "on the block east of it (x+1)", "on the block west of it (x-1)"][fd];
+      return ` - with facing_direction ${fd} it hangs ${name}, at ${f.x + dx} ${f.y + dy} ${f.z + dz}, and there is ${id({ x: f.x + dx, y: f.y + dy, z: f.z + dz })}. ${fd === 0 ? "To stand on the ground give it states { facing_direction: 1 }" : "Put a full block there or change facing_direction"} (in quests.js)`;
+    };
+    for (const f of FIXTURES) if (inside(f.x)) ok(id(f) === f.block, `fixture ${f.id}: ${id(f)} at ${f.x} ${f.y} ${f.z} (want ${f.block})${id(f) === "minecraft:air" && HANGS.test(f.block) ? hangHint(f) : ""}`);
     // a target is hit by arrows: nothing may stand on it (2026-12-07 terem: a fence post was built over a target on lower ground,
     // every arrow stuck in the fence; play.sh arrow drops its arrow from 28 blocks straight above the target)
     for (const f of FIXTURES) {
