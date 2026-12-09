@@ -21,6 +21,16 @@ IMAGE=itzg/minecraft-bedrock-server:latest
 usage() { sed -n '2,15p' "$0"; exit 1; }
 svc_json() { docker compose --profile '*' config --format json | jq -e --arg s "$1" '.services[$s]'; }
 
+# a test container of this name that another workspace runs (another worldforge tree builds the same world id: 2026-12-09 the
+# main tree's test of khavro removed the reference queue's khavro server three times mid-build) is not ours to remove
+ours() {
+  local src
+  src=$(docker inspect "mc-$1-test" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' 2>/dev/null) || return 0
+  [ -z "$src" ] || [ "$src" = "$CACHE/$1" ] || [ "${TESTSERVER_FORCE:-0}" = 1 ] && return 0
+  echo "mc-$1-test belongs to another workspace (its world is $src, this one's is $CACHE/$1) - not touching it. Another" >&2
+  echo "worldforge tree is testing world '$1' right now: use another world id here, or wait (TESTSERVER_FORCE=1 overrides)." >&2
+  exit 3
+}
 # the TCP port where BDS answers new players (NetherNet signalling); the bot joins through it
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
 # waits until the container has logged "ready" at least $2 times
@@ -58,6 +68,7 @@ start() {
   rpdir=$(jq -r '[.volumes[] | select(.target|startswith("/data/resource_packs/")) | .target][0] // empty' <<<"$js")
   [ -n "$rp" ] && rpmount=(-v "$rp:$rpdir:ro")
   level=$(jq -r '.environment.LEVEL_NAME' <<<"$js")
+  ours "$svc"
   docker rm -f "$name" >/dev/null 2>&1 || true
   for _ in $(seq 1 20); do port_open || break; sleep 1; done # let the old server let go of the port
   clean "$svc" >/dev/null
@@ -108,6 +119,7 @@ start() {
   echo "ready, join port $PORT open. Next: tools/worldkit/bot.sh start $PORT    commands: tools/worldkit/dbg.sh -c $name ..."
 }
 stop() {
+  ours "$1"
   docker rm -f "mc-$1-test" >/dev/null 2>&1 && echo "removed mc-$1-test" || echo "mc-$1-test was not running"
 }
 clean() {
@@ -120,7 +132,7 @@ clean() {
 case "${1:-}" in
   start) [ $# -ge 2 ] || usage; start "$2" "${3:-}" ;;
   stop) [ $# -ge 2 ] || usage; stop "$2" ;;
-  clean) [ $# -ge 2 ] || usage; docker rm -f "mc-$2-test" >/dev/null 2>&1 || true; clean "$2" ;;
+  clean) [ $# -ge 2 ] || usage; ours "$2"; docker rm -f "mc-$2-test" >/dev/null 2>&1 || true; clean "$2" ;;
   status) docker ps --filter name=-test --format '{{.Names}}: {{.Status}}' ;;
   *) usage ;;
 esac
