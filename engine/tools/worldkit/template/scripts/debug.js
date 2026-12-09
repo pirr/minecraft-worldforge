@@ -195,8 +195,10 @@ async function selfTest() {
     for (const f of FIXTURES) {
       if (!inside(f.x) || f.block !== "minecraft:target") continue;
       let over = null; const fy = Math.floor(f.y);
-      for (let y = fy + 1; y <= fy + 28 && !over; y++) { const t = id({ x: f.x, y, z: f.z }); if (t && t !== "minecraft:air") over = [y, t]; }
-      ok(!over, `fixture ${f.id}: target at ${f.x} ${fy} ${f.z} is covered - ${over?.[1]} at y ${over?.[0]} above it (an arrow must reach it from above: put the target on top of its post, nothing over it)`);
+      // only the block right on it: play.sh arrow drops its arrow from under the lowest block above, and players shoot from the
+      // side (the line of sight check above); a tree's crown 9 blocks up is fine (2026-12-09 wordless koschei 3: it failed step 0)
+      { const t = id({ x: f.x, y: fy + 1, z: f.z }); if (t && !/^minecraft:(air|light_block\w*|structure_void)$/.test(t)) over = [fy + 1, t]; }
+      ok(!over, `fixture ${f.id}: target at ${f.x} ${fy} ${f.z} is covered - ${over?.[1]} lies right on it at y ${over?.[0]} (no arrow reaches it from above; leave the block over a target open)`);
     }
     // a target must be SEEN from where its shooter stands (2026-12-08 bremen: the target stood 9 blocks behind two walls,
     // level with their tops - from the plate and the cat it was invisible, the player never found it). Shooter spots: the
