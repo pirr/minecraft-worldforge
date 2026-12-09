@@ -299,6 +299,14 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   }
   // ── quest blocks ─────────────────────────────────────────────────────────
   const fixtures = st.FIXTURES ?? [];
+  // a target or a pot is shot: the block right over it must be open (2026-12-09 wordless morozko: pots on the ice wall's shelves
+  // under spruce planks; lint was clean, the playthrough's arrow stopped on the shelf and the step agent could not move it)
+  for (const f of fixtures) {
+    if (!/(^|:)(target|decorated_pot)$/.test(f.block ?? "") || !Number.isFinite(f.y)) continue;
+    const fy = Math.floor(f.y), over = lastWriteAt(f.x, fy + 1, f.z);
+    if (over && !/(^|:)(air|light_block\w*|structure_void|snow_layer|\w*carpet|torch|lantern)$/.test(over))
+      E(`structures.js fixture ${f.id}: the ${bare(f.block)} at ${f.x} ${fy} ${f.z} lies right under ${bare(over)} (y ${fy + 1}) - an arrow from above stops on it; leave the block over a pot or target open (a shelf one block higher, or the pot at the shelf's front edge)`);
+  }
   const markers = st.MARKERS ?? [];
   const barriers = st.BARRIERS ?? {};
   const fixIds = new Set();
@@ -313,6 +321,16 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
   const objLit = /export\s+const\s+HANDLERS\s*=\s*\{([\s\S]*?)\n\};/.exec(mech);
   if (objLit) for (const m of objLit[1].matchAll(/^\s*(\w+)\s*[:(]/gm)) handlerNames.add(m[1]);
   if (!/export\s+const\s+HANDLERS\b/.test(mech)) E("mechanics.js must export HANDLERS (export const HANDLERS = {})");
+  // a step module's handler group with no FIXTURES at all: nothing in the world calls it (2026-12-09 wordless morozko: quests.js
+  // made the pots from site_el.js POTS, which its build function fills - at import it is [], so the pots step had no pots, lint
+  // saw none, and the playthrough's arrows hit nothing)
+  {
+    const have = new Set(fixtures.map((f) => f?.group));
+    const stepSrc = (id) => { try { return readFileSync(join(pack, "scripts", `step_${id}.js`), "utf8"); } catch { return ""; } };
+    for (const m of mech.matchAll(/^HANDLERS\.(\w+) = \(\.\.\.a\) => m_(\w+)\.HANDLERS\.\1\(/gm))
+      if (!have.has(m[1]) && new RegExp(`^HANDLERS\\s*(\\.\\s*${m[1]}|\\[\\s*["']${m[1]}["']\\s*\\])\\s*=`, "m").test(stepSrc(m[2])))
+        E(`step_${m[2]}.js HANDLERS.${m[1]}: no fixture in FIXTURES has group "${m[1]}", so nothing calls it. If quests.js builds them from an array a site module exports (E.POTS...), that array is empty when quests.js loads - a build function fills it later; compute the positions at module level (const POTS = [...] from fixed numbers), not inside the build`);
+  }
   // 2026-12-07 sadko: answer buttons and a plate for a talk riddle got an empty HANDLERS stub (to quiet the rule below) and nothing
   // read them - children press them and nothing happens. A pressed group with only an empty handler must be read by some code.
   {
