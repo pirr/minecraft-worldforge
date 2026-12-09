@@ -457,6 +457,10 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       if (!b.moves && !b.heads) W(`${w}: the boss has no moves - a slugfest children can't read: give it shown moves and windows (07 "Boss moves")`);
     }
     if (f.arena && !barriers[f.arena.barrier]) E(`${w}: arena.barrier "${f.arena.barrier}" is not in structures.js BARRIERS`);
+    // an arena's barrier is shut only while its fight runs (combat.js closes it at the start and opens it after); without
+    // closed: false it stands shut from the start and the selftest fails (2026-12-09 wordless morozko: "barrier arena: expected
+    // closed at start - its cells hold air x60" after story passed)
+    else if (f.arena && barriers[f.arena.barrier].closed !== false) E(`BARRIERS.${f.arena.barrier} (the arena of FIGHTS.${id}): an arena's barrier starts open - the fight closes it while it runs; add { closed: false } to its barrier(...) (in quests.js or structures.js)`);
     if (f.trigger === "side" && !SIDE.some((q) => q.type === "fight" && q.fight === id)) E(`${w}: trigger "side" but no side quest { type: "fight", fight: "${id}" }`);
   }
 
