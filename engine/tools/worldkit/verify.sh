@@ -59,6 +59,9 @@ hints() {  # stdin: selftest / playthrough output
 
 [ -d "$P" ] || fail "setup - $P does not exist (tools/worldkit/new-world.sh $ID \"<Name>\" $PFX)"
 
+# auto-repair first (autofix.mjs): an NPC or camp spot inside a block or in the air, a playthrough target 1-5 blocks off the spot
+# players reach - the numbers lint already knows; FIXED lines say what moved (AUTOFIX=0 turns it off)
+if [ "${AUTOFIX:-1}" = 1 ]; then node tools/worldkit/autofix.mjs "$P" --playthrough "$PT" 2>&1 | grep -E '^FIXED|^autofix: [1-9]'; fi
 stage lint
 out=$(node tools/worldkit/lint.mjs "$P" 2>&1); echo "$out" | grep -v '^ok '
 n=$(echo "$out" | grep -o '[0-9]* failure(s)' | grep -o '^[0-9]*'); n=${n:-99}

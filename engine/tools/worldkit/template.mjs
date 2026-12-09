@@ -7,13 +7,14 @@
 //           copied as they are, only the prefix and the name filled in. Never edited in a world:
 //           lint compares them with the template and fails on any difference.
 //   CONTENT (map, structures, story, mechanics): a small working sample to replace.
+//           fixes.js: the bench's repairs (autofix.mjs) - content too, so upgrade keeps it; a pack made before it gets an empty one.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 export const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "template");
-export const CONTENT_FILES = ["map.js", "structures.js", "story.js", "mechanics.js"];
+export const CONTENT_FILES = ["map.js", "structures.js", "story.js", "mechanics.js", "fixes.js"];
 export const ENGINE_FILES = readdirSync(join(TEMPLATE, "scripts")).filter((f) => f.endsWith(".js") && !CONTENT_FILES.includes(f)).sort();
 
 /** The template text with a world's prefix, name and id filled in. */
@@ -54,6 +55,7 @@ export function varsOf(pack) {
 export function upgrade(pack) {
   const vars = varsOf(pack);
   const changed = [];
+  if (!existsSync(join(pack, "scripts/fixes.js"))) { writeFileSync(join(pack, "scripts/fixes.js"), readFileSync(join(TEMPLATE, "scripts/fixes.js"), "utf8")); changed.push("fixes.js (new)"); }
   for (const f of ENGINE_FILES) {
     const want = engineText(f, vars);
     const path = join(pack, "scripts", f);

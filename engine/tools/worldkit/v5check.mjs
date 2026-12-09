@@ -90,14 +90,24 @@ export function checkV5(pack, root, ctx, { fail, warn, ok }) {
   };
   const at0 = (x, y, z) => closedAt(x, y, z, startAt(x, y, z));
   const FREE = /(^|:)(air|short_grass|tall_grass|fern|large_fern|[a-z_]*carpet|snow_layer|[a-z_]*torch|[a-z_]*button|[a-z_]*pressure_plate|lever|[a-z_]*rail|[a-z_]*mushroom|[a-z_]*sapling|deadbush|vine|poppy|dandelion|[a-z_]*tulip|cornflower|oxeye_daisy|azure_bluet|allium|blue_orchid|lily_of_the_valley|pink_petals|lantern|soul_lantern|[a-z_]*_sign|[a-z_]*_banner|(?!iron_)[a-z_]*_door)$/;
+  const standsAt = (x, y, z) => { const b = at0(x, y - 1, z); return b !== "minecraft:air" && !/water|lava|campfire|magma|fire|cactus|sweet_berry|powder_snow|pointed_dripstone|fence|wall\b|_wall$/.test(b) && !FREE.test(b) && FREE.test(at0(x, y, z)) && FREE.test(at0(x, y + 1, z)); };
+  // the nearest spot it can stand on: up to 3 blocks aside, 4 up or down; the same column first (a building's floor over the
+  // terrain height). autofix.mjs reads "the nearest spot it can stand on is X Y Z" and moves it there (fixes.js)
+  const nearest = (x, y, z) => {
+    for (let r = 0; r <= 3; r++)
+      for (const dy of [0, 1, -1, 2, -2, 3, -3, 4, -4])
+        for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++)
+          if (Math.max(Math.abs(dx), Math.abs(dz)) === r && (r || dy) && standsAt(x + dx, y + dy, z + dz)) return [x + dx, y + dy, z + dz];
+  };
   const spot = (p, what) => {
     if (!p || !Number.isFinite(p.x)) return;
     const x = Math.floor(p.x), y = Math.floor(p.y), z = Math.floor(p.z);
     const below = at0(x, y - 1, z), feet = at0(x, y, z), head = at0(x, y + 1, z);
+    const nb = () => { const n = nearest(x, y, z); return n ? `; the nearest spot it can stand on is ${n.join(" ")}` : ""; };
     if (below === "minecraft:air" || /water|lava/.test(below))
-      { m2++; F(`${what} at ${x} ${y} ${z}: it stands on ${below} at start (it floats) - put it on a built floor or the ground (the selftest checks this; site(...) and ground() give the TERRAIN height, not a building's floor)`); }
+      { m2++; F(`${what} at ${x} ${y} ${z}: it stands on ${below} at start (it floats) - put it on a built floor or the ground (the selftest checks this; site(...) and ground() give the TERRAIN height, not a building's floor)${nb()}`); }
     else if (!FREE.test(feet) || !FREE.test(head))
-      { m2++; F(`${what} at ${x} ${y} ${z}: ${!FREE.test(feet) ? feet : head} fills its ${!FREE.test(feet) ? "feet" : "head"} cell at start - it is inside a block; move it up or aside`); }
+      { m2++; F(`${what} at ${x} ${y} ${z}: ${!FREE.test(feet) ? feet : head} fills its ${!FREE.test(feet) ? "feet" : "head"} cell at start - it is inside a block; move it up or aside${nb()}`); }
   };
   for (const [k, n] of Object.entries(story?.NPCS ?? {})) spot(n.pos, `story.js npc ${k}`);
   for (const c of story?.CAMPS ?? []) spot(c.pos, `story.js camp ${c.name} spawn`);

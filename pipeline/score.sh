@@ -10,8 +10,6 @@ B=addon/${ID}_bp; out=$R/review-auto.txt; : >"$out"
 h() { echo; echo "===== $* ($(date -u +%T))"; }
 export MC=mc-$ID-test PREFIX=$PFX
 tools/worldkit/bot.sh stop >/dev/null 2>&1
-[ -f "tools/$ID-playthrough.sh" ] && cp "tools/$ID-playthrough.sh" "$R/playthrough.sh"
-tar -czf "$R/world.tar.gz" --exclude="data-$ID/worlds/*/db" $(ls -d $B addon/${ID}_rp data-$ID tools/$ID-*.sh tools/play PLAN.json 2>/dev/null) 2>/dev/null
 # the agent's edits to tools/docs are kept as evidence, then the originals come back
 diff -rq "$WF_ENGINE/tools/worldkit" tools/worldkit >"$R/tools-diff.txt" 2>&1
 diff -rq "$WF_ENGINE/docs" docs >>"$R/tools-diff.txt" 2>&1
@@ -22,6 +20,11 @@ if [ -f PLAN.json ] && [ -n "${PLAN_SRC:-}" ]; then
   cmp -s PLAN.json "$PLAN_SRC" && echo "PLAN.json unchanged" >"$R/plan-diff.txt" || { echo "PLAN.json CHANGED by the builder:"; diff <(python3 -m json.tool "$PLAN_SRC") <(python3 -m json.tool PLAN.json 2>&1); } >"$R/plan-diff.txt" 2>&1
   cp "$PLAN_SRC" PLAN.json
 fi
+# the auto-repair layer once more on what the builder left (autofix.mjs: NPC/camp spots, playthrough targets a few blocks off);
+# every fix is in autofix.txt / autofix.jsonl, and the packed world is the repaired one
+[ -d $B ] && [ "${AUTOFIX:-1}" = 1 ] && AUTOFIX_LOG=$R/autofix.jsonl node tools/worldkit/autofix.mjs $B >"$R/autofix.txt" 2>&1
+[ -f "tools/$ID-playthrough.sh" ] && cp "tools/$ID-playthrough.sh" "$R/playthrough.sh"
+tar -czf "$R/world.tar.gz" --exclude="data-$ID/worlds/*/db" $(ls -d $B addon/${ID}_rp data-$ID tools/$ID-*.sh tools/play PLAN.json 2>/dev/null) 2>/dev/null
 [ -d $B ] && node tools/worldkit/lint.mjs $B >"$R/lint-final.txt" 2>&1
 {
 h lint; if [ -d $B ]; then node tools/worldkit/lint.mjs $B 2>&1 | grep -E '^(FAIL|QUALITY|warn|note)|failure'; else echo "no pack"; fi

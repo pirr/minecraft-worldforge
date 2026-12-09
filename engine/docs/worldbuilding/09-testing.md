@@ -9,6 +9,10 @@ All tools are in `tools/worldkit/` (overview: `tools/worldkit/README.md`).
 node tools/worldkit/lint.mjs addon/<id>_bp        # engine untouched, content links, ids, structures dry run
 node tools/worldkit/geocheck.mjs addon/<id>_bp    # every road, stair, tunnel, river crossing: no step over 1 block
 ```
+`node tools/worldkit/autofix.mjs addon/<id>_bp` repairs what lint already knows the numbers for: an NPC or a camp
+spawn inside a block or in the air (moved to the nearest spot it can stand on, recorded in scripts/fixes.js - do not edit
+that file) and a walk/stand/tpto/arrow target of the playthrough a few blocks off the spot players reach. verify.sh runs it
+first and prints a FIXED line for each change.
 Both must end with `0 failure(s)` / `no problems`. Lines marked `QUALITY` (texts, riddle style, the playing
 time, tuning of fights and stones) do not count as failures: fix them when you can, they lower the world's score but
 do not stop it. lint checks, among other things: every

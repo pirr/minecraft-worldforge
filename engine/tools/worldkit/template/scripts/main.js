@@ -1,5 +1,6 @@
 // ENGINE - do not edit (lint compares engine files with tools/worldkit/template).
 // Entry point: builds the world once, then wires the game events to the campaign and mechanics.
+import "./repairs.js"; // first: the bench's repairs of story positions (fixes.js) before any module reads them
 import { world, system } from "@minecraft/server";
 import { log, mcId } from "./util.js";
 import { generateWorld, repairWorld } from "./gen.js";

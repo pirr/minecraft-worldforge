@@ -1,0 +1,18 @@
+// ENGINE - do not edit (lint compares engine files with tools/worldkit/template).
+// Applies the bench's repairs (fixes.js, written by tools/worldkit/autofix.mjs) to the story data once, when the scripts load:
+// an NPC or a camp spawn that stood inside a block or in the air is moved to the nearest spot it can stand on. main.js imports
+// this file first, so every other module sees the repaired positions; lint (content-check.mjs) imports it the same way.
+import * as T from "./story.js";
+import * as F from "./fixes.js";
+
+const same = (p, w) => !!p && Array.isArray(w) && Math.floor(p.x) === w[0] && Math.floor(p.y) === w[1] && Math.floor(p.z) === w[2];
+const at = (a) => ({ x: a[0] + 0.5, y: a[1], z: a[2] + 0.5 });
+export const APPLIED = [];
+for (const [id, r] of Object.entries(F.NPC_POS ?? {})) {
+  const n = T.NPCS?.[id];
+  if (n && same(n.pos, r.was)) { n.pos = at(r.now); APPLIED.push(`npc ${id} ${r.was.join(" ")} -> ${r.now.join(" ")}`); }
+}
+for (const [name, r] of Object.entries(F.CAMP_POS ?? {})) {
+  const c = (T.CAMPS ?? []).find((c) => c?.name === name);
+  if (c && same(c.pos, r.was)) { c.pos = at(r.now); APPLIED.push(`camp ${name} ${r.was.join(" ")} -> ${r.now.join(" ")}`); }
+}

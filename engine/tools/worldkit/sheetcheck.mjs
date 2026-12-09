@@ -247,7 +247,8 @@ export function checkSheet(pack, root, ctx, { fail, warn, ok }) {
         }
       }
       const ys = R.cols.get(`${x},${z}`);
-      let near; for (let r = 1; r <= 3 && !near; r++) for (let ddx = -r; ddx <= r && !near; ddx++) for (let ddz = -r; ddz <= r && !near; ddz++) { const yy = (R.cols.get(`${x + ddx},${z + ddz}`) ?? []).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0]; if (yy !== undefined && Math.abs(yy - y) <= 3) near = `${x + ddx} ${yy} ${z + ddz}`; }
+      // the same column first (2026-12-09: 35 gate lines in staged runs gave the terrain's y under a building's floor 4 up)
+      let near; for (let r = 0; r <= 3 && !near; r++) for (let ddx = -r; ddx <= r && !near; ddx++) for (let ddz = -r; ddz <= r && !near; ddz++) { if (Math.max(Math.abs(ddx), Math.abs(ddz)) !== r) continue; const yy = (R.cols.get(`${x + ddx},${z + ddz}`) ?? []).filter((v) => r || v !== y).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0]; if (yy !== undefined && Math.abs(yy - y) <= (r ? 3 : 5)) near = `${x + ddx} ${yy} ${z + ddz}`; }
       m++; fail(`playthrough line ${i + 1}: \`${mm[1]} ${x} ${y} ${z}\` - no player can stand there and walk there from the camp${ys ? ` at y ${y} (people stand in that column at y ${[...new Set(ys)].slice(0, 3).join(", ")})` : " (it is inside a block, in the air, or cut off)"}${near ? `; the nearest spot players reach is ${near}` : ""}. Arguments are x y z (y = the height of the feet)`);
     }
   });

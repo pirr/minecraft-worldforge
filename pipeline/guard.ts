@@ -16,7 +16,7 @@ const CACHE = resolve(process.env.WORLDKIT_CACHE ?? HOME + "/.cache/worldkit");
 // v6 (2026-12-06): GUARD_NO_ENGINE=1 blocks reading the engine sources (26-54 % of all tool output in earlier runs went there);
 // API.md lists every export with its comment. Running or importing the files is not blocked, only reading them.
 const NO_ENGINE = process.env.GUARD_NO_ENGINE === "1";
-const ENGINE = "(bossmoves|build|campaign|combat|debug|gen|geo|hooks|main|menus|noise|styles|switchpath|util)\\.js";
+const ENGINE = "(bossmoves|build|campaign|combat|debug|gen|geo|hooks|main|menus|noise|repairs|styles|switchpath|util)\\.js";
 const ENGINE_PATH = new RegExp(`(scripts/${ENGINE}$)|tools/worldkit/template/`);
 const ENGINE_READ = new RegExp(`\\b(cat|head|tail|sed|less|more|grep|egrep|rg|awk|nl|bat|tac|cut|view|strings|od|xxd|python3?|node\\s+-e|perl)\\b[^|;&\\n]*(scripts/${ENGINE}\\b|(^|[\\s'"/])${ENGINE}(\\s|$|['"])|tools/worldkit/template\\b)`);
 // 2026-12-07 sadko: an agent copied build.js to /tmp/gl and read that. A copy of an engine file keeps its name (cp x/build.js dir/

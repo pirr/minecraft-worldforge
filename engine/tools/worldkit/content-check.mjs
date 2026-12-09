@@ -78,6 +78,8 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     build = await import(join(tmp, "build.js"));
     st = await import(join(tmp, "structures.js"));
     story = await import(join(tmp, "story.js"));
+    // the bench's repairs of NPC and camp spots (fixes.js), applied to the story data as the engine applies them (main.js)
+    if (existsSync(join(tmp, "repairs.js")) && existsSync(join(tmp, "fixes.js"))) await import(join(tmp, "repairs.js"));
     styles = await import(join(tmp, "styles.js"));
   } catch (e) {
     // where it broke: the content files' frames of the stack (2026-12-08 bremen: "id.includes is not a function" alone -
@@ -1268,7 +1270,7 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       return ` - the way climbs over at ${tx} ${tz} (${what(tx, tz)}) from ${prev.join(" ")} (${what(...prev)}): a step of 1 is climbed; raise the wall there or remove the block that makes the step`;
     })();
     if (r.end)
-      E(`story.js FIGHTS.${id}: the arena is open - with ${f.arena.barrier} shut, players walk from the centre out to ${r.end.join(" ")} (more than ${R} blocks away)${over}. An arena is a ring of walls 2+ high (ring + ringGap) with the barrier in its only gap; a fence line or posts in the open are an invisible wall (07)`);
+      E(`story.js FIGHTS.${id}: the arena is open - with ${f.arena.barrier} shut, players walk from the centre out to ${r.end.join(" ")} (more than ${R} blocks away)${over}. An arena is a ring of walls 2+ high with the barrier in its only gap - arena(cx, cz, r, { gap }) in build.js builds one that is closed on any ground (07); a fence line or posts in the open are an invisible wall`);
     else tooFar(id, f, [...r.seen.keys()].map((c) => c.split(",").map(Number)));
   }
 

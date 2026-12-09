@@ -1,0 +1,5 @@
+// Repairs made by the bench (tools/worldkit/autofix.mjs), not by hand: data only, repairs.js applies them when the scripts load.
+// A repair applies only while the spot it moved is still the one in story.js ("was"): move the NPC in story.js and it is dropped.
+// NPC_POS: { <npc id>: { was: [x, y, z], now: [x, y, z] } }   CAMP_POS: { <camp name>: { was, now } }
+export const NPC_POS = {};
+export const CAMP_POS = {};

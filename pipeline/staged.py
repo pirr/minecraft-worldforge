@@ -161,6 +161,11 @@ def lint(keep_pt=False):
     # where its lines are wanted (keep_pt: walk/stand targets of the step gates)
     hold = os.path.exists(f"{S}/{PT}") and not keep_pt
     if hold: os.rename(f"{S}/{PT}", f"{S}/{PT}.hold")
+    # auto-repair of NPC and camp spots (autofix.mjs -> fixes.js); the playthrough's spots are snap_spots()' job (fragments)
+    if os.environ.get("AUTOFIX", "1") == "1":
+        _, fx = sh(f"node tools/worldkit/autofix.mjs addon/{ID}_bp --only npc 2>&1", 240)
+        for l in fx.split("\n"):
+            if l.startswith("FIXED"): log(event="autofix", fix=l[6:300])
     try: _, o = sh(f"WORLDKIT_MAX_PROBLEMS=2000 node tools/worldkit/lint.mjs addon/{ID}_bp 2>&1", 180)
     finally:
         if hold: os.rename(f"{S}/{PT}.hold", f"{S}/{PT}")
@@ -571,7 +576,7 @@ def prompt(stage, i=None):
 ЭТАП: блоки заданий. Здания мест уже построены (файлы site_<id>.js ниже, не менять). Напиши {SC}/quests.js:
 - FIXTURES: ключи M2 (рычаги/плиты в точках details.points), мишени M8 (minecraft:target в details.targets от линии стрельбы, над водой или на столбах — пешком не достать), другие блоки, которые нажимают игроки; у каждого fixture свой id и group (group = обработчик, его напишет агент шага).
 - MARKERS: находки M7 (details.finds, один set на шаг) и находки побочного задания (side.finds, свой set) — в стороне от дороги, где сказано.
-- BARRIERS: дверь, которую открывает загадка (closed, openFlag = флаг шага загадки); поворот (twist.change: блоки с openFlag = twist.flag, openBlock — во что они превращаются); финал (finale.change: openFlag = его flag, openBlock — твёрдые блоки нового здания, ~blocks блоков); арены боёв с arena.closes (barrier, который закрывается за отрядом).
+- BARRIERS: дверь, которую открывает загадка (closed, openFlag = флаг шага загадки); поворот (twist.change: блоки с openFlag = twist.flag, openBlock — во что они превращаются); финал (finale.change: openFlag = его flag, openBlock — твёрдые блоки нового здания, ~blocks блоков); арены боёв с arena.closes — одним вызовом arena(cx, cz, r, {{ gap, wall, h }}) из build.js: стена кольца сама встаёт по земле, барьер в проёме сам (ARENA.build() в STRUCTURES, ARENA.barrier в BARRIERS, в FIGHTS center = [cx, cz], arena.r = r); не собирай арену из ring + barrier вручную.
 - WALLS: [[x, () => crossWall(x, z0, z1)]] — стены поперёк земли для ворот, которых нет в постройках мест; ворота в проём — crossGate(x, z0, z1, блок, {{ openFlag }}) в BARRIERS. Дверь или ворота в чистом поле игроки обходят: ставь их в проём кольца места, в проём crossWall, между стенами или на мост.
 Координаты: точки плана {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. Кнопка/рычаг стоит на ПОЛНОМ блоке (не забор, не стена, не плита-низ, не листва, не тропинка). structures.js пишет стенд из site_*.js и quests.js — его не меняй.
 
@@ -612,7 +617,7 @@ def prompt(stage, i=None):
 Мир читается без слов (docs/worldbuilding/08-players.md «The world tells it without words»): у каждого места ориентир, видный с дороги (что-то высокое и светящееся: фонарный столб, костёр, башня, большое дерево); путь к месту шага освещён, тёмный вход — знак опасности; один блок — одно значение во всём мире (золото — награда/цель, треснувший камень — можно сломать).
 - FIXTURES: ключи M2 (рычаги/плиты в точках details.points), мишени M8 (minecraft:target в details.targets от линии стрельбы, над водой или на столбах — пешком не достать), другие блоки, которые нажимают игроки; у каждого fixture свой id и group (group = обработчик, его напишет агент шага).
 - MARKERS: находки M7 (details.finds, один set на шаг) и находки побочного задания (side.finds, свой set) — в стороне от дороги, где сказано.
-- BARRIERS: дверь, которую открывает загадка (closed, openFlag = флаг шага загадки); поворот (twist.change: блоки с openFlag = twist.flag, openBlock — во что они превращаются); финал (finale.change: openFlag = его flag, openBlock — твёрдые блоки нового здания, ~blocks блоков); арены боёв с arena.closes (barrier, который закрывается за отрядом).
+- BARRIERS: дверь, которую открывает загадка (closed, openFlag = флаг шага загадки); поворот (twist.change: блоки с openFlag = twist.flag, openBlock — во что они превращаются); финал (finale.change: openFlag = его flag, openBlock — твёрдые блоки нового здания, ~blocks блоков); арены боёв с arena.closes — одним вызовом arena(cx, cz, r, {{ gap, wall, h }}) из build.js: стена кольца сама встаёт по земле, барьер в проёме сам (ARENA.build() в STRUCTURES, ARENA.barrier в BARRIERS, в FIGHTS center = [cx, cz], arena.r = r); не собирай арену из ring + barrier вручную.
 Координаты: точки плана {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. Кнопка/рычаг стоит на ПОЛНОМ блоке (не забор, не стена, не плита-низ, не листва, не тропинка).
 
 ПЛАН:
@@ -783,7 +788,7 @@ FUNCTIONS (API.md):
 STAGE: the quest blocks. The places' buildings are built already (the site_<id>.js files below, do not change them). Write {SC}/quests.js:
 - FIXTURES: the M2 keys (levers/plates at details.points), the M8 targets (minecraft:target at details.targets from the shooting line, over water or on pillars — out of reach on foot), other blocks players press; every fixture has its own id and group (group = the handler, the step's agent writes it).
 - MARKERS: the M7 finds (details.finds, one set per step) and the side quest's finds (side.finds, a set of its own) — off the road, where the plan says.
-- BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes (a barrier that closes behind the team).
+- BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes — one call arena(cx, cz, r, {{ gap, wall, h }}) from build.js: the ring wall follows the ground by itself and the barrier sits in its gap (ARENA.build() in STRUCTURES, ARENA.barrier in BARRIERS; in FIGHTS center = [cx, cz], arena.r = r); do not build an arena from ring + barrier by hand.
 - WALLS: [[x, () => crossWall(x, z0, z1)]] — walls across the land for gates that are not in the places' buildings; the gate in the opening — crossGate(x, z0, z1, block, {{ openFlag }}) in BARRIERS. Players walk around a door or gate in the open field: put it in the opening of a place's ring, in the opening of a crossWall, between walls or on a bridge.
 Coordinates: the plan's points {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. A button/lever stands on a FULL block (not a fence, not a wall, not a bottom slab, not leaves, not a path). The bench writes structures.js from site_*.js and quests.js — do not change it.
 
@@ -824,7 +829,7 @@ STAGE: the buildings. Rewrite {SC}/structures.js whole: every place of the plan 
 The world reads without words (docs/worldbuilding/08-players.md "The world tells it without words"): every place has a landmark seen from the road (something tall and lit: a lantern post, a campfire, a tower, a big tree); the way to a step's spot is lit, a dark entrance means danger; one block means one thing in the whole world (gold = reward/goal, cracked stone = can be broken).
 - FIXTURES: the M2 keys (levers/plates at details.points), the M8 targets (minecraft:target at details.targets from the shooting line, over water or on pillars — out of reach on foot), other blocks players press; every fixture has its own id and group (group = the handler, the step's agent writes it).
 - MARKERS: the M7 finds (details.finds, one set per step) and the side quest's finds (side.finds, a set of its own) — off the road, where the plan says.
-- BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes (a barrier that closes behind the team).
+- BARRIERS: the door the riddle opens (closed, openFlag = the riddle step's flag); the twist (twist.change: blocks with openFlag = twist.flag, openBlock — what they turn into); the finale (finale.change: openFlag = its flag, openBlock — the solid blocks of the new building, ~blocks blocks); fight arenas with arena.closes — one call arena(cx, cz, r, {{ gap, wall, h }}) from build.js: the ring wall follows the ground by itself and the barrier sits in its gap (ARENA.build() in STRUCTURES, ARENA.barrier in BARRIERS; in FIGHTS center = [cx, cz], arena.r = r); do not build an arena from ring + barrier by hand.
 Coordinates: the plan's points {{site, dx, dz}} = SITES[site].x + dx, SITES[site].z + dz. A button/lever stands on a FULL block (not a fence, not a wall, not a bottom slab, not leaves, not a path).
 
 PLAN:
@@ -983,7 +988,7 @@ def skeleton():
       if os.path.exists(f"{S}/{SC}/quests.js"): os.remove(f"{S}/{SC}/quests.js")
       wr(f"{SC}/structures.js", f'''// CONTENT: buildings and quest blocks. Only the camp so far; the structures stage writes the rest.
 import {{ SITES, siteY }} from "./geo.js";
-import {{ P, box, at, disk, ring, ringGap, clearAbove, post, camp, cottage, well, log_, fixture, marker, barrier }} from "./build.js";
+import {{ P, box, at, disk, ring, ringGap, arena, clearAbove, post, camp, cottage, well, log_, fixture, marker, barrier }} from "./build.js";
 export const STRUCTURES = [[SITES.camp.x, () => camp("camp", "{st}")]];
 export const BARRIERS = {{}};
 export const FIXTURES = [];
