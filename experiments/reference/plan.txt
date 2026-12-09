@@ -1,0 +1,23 @@
+# Reference set for the stable release (stability plan, phase 0): 6 example sheets x 3 builds with the best setting so far
+# (single builder, no review). Run ONLY from a frozen copy: ./wf worktree ../worldforge-exp <tag>, then in that copy
+# ./wf queue reference --bg. The sheets alternate, so a queue stopped early still covers every sheet.
+WF_BUILDER=single
+WF_REVIEW=0
+examples/sheets/teremok.txt       terem   Terem   trm
+examples/sheets/sadko.txt         sadko   Sadko   sdk
+examples/sheets/khavroshechka.txt khavro  Khavro  khv
+examples/sheets/bremen.txt        bremen  Bremen  brm
+examples/sheets/koschei.txt       koschei Koschei ksh
+examples/sheets/morozko.txt       morozko Morozko mrz
+examples/sheets/teremok.txt       terem   Terem   trm
+examples/sheets/sadko.txt         sadko   Sadko   sdk
+examples/sheets/khavroshechka.txt khavro  Khavro  khv
+examples/sheets/bremen.txt        bremen  Bremen  brm
+examples/sheets/koschei.txt       koschei Koschei ksh
+examples/sheets/morozko.txt       morozko Morozko mrz
+examples/sheets/teremok.txt       terem   Terem   trm
+examples/sheets/sadko.txt         sadko   Sadko   sdk
+examples/sheets/khavroshechka.txt khavro  Khavro  khv
+examples/sheets/bremen.txt        bremen  Bremen  brm
+examples/sheets/koschei.txt       koschei Koschei ksh
+examples/sheets/morozko.txt       morozko Morozko mrz
