@@ -19,6 +19,14 @@ if [ -f PLAN.json ] && [ -n "${PLAN_SRC:-}" ]; then
   cp PLAN.json "$R/plan-after-build.json"
   cmp -s PLAN.json "$PLAN_SRC" && echo "PLAN.json unchanged" >"$R/plan-diff.txt" || { echo "PLAN.json CHANGED by the builder:"; diff <(python3 -m json.tool "$PLAN_SRC") <(python3 -m json.tool PLAN.json 2>&1); } >"$R/plan-diff.txt" 2>&1
   cp "$PLAN_SRC" PLAN.json
+  # steps the staged bench simplified (staged.py simplify_step) stay marked: the bench's decision, not the builder's
+  [ -f "$R/simplified.json" ] && python3 -c '
+import json, sys
+done = {x["step"]: x["mechanic"] + " -> " + x["now"] for x in json.load(open(sys.argv[1]))}
+p = json.load(open(sys.argv[2]))
+for s in p.get("steps", []):
+    if s["id"] in done: s["simplified"] = done[s["id"]]
+json.dump(p, open(sys.argv[2], "w"), ensure_ascii=False, indent=1)' "$R/simplified.json" PLAN.json
 fi
 # the auto-repair layer once more on what the builder left (autofix.mjs: NPC/camp spots, playthrough targets a few blocks off);
 # every fix is in autofix.txt / autofix.jsonl, and the packed world is the repaired one

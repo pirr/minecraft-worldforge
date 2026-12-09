@@ -15,6 +15,8 @@ its task needs. The planner's PLAN.json is the contract between them. Stages and
   fights      story.js FIGHTS only           lint + plan fight lines + the whole playthrough
   texts       story.js texts only            the data except texts must stay the same; lint
   final       anything (fixer)               tools/worldkit/verify.sh PASS
+A step stage that fails all its attempts is SIMPLIFIED (simplify_step: players only reach the step's place; PLAN.json and
+<run>/simplified.json say so; verdict PASS-SIMPLIFIED) and the build goes on, instead of stopping there (WF_SIMPLIFY=0: stop).
 mechanics.js is written by this script: it imports every step module and wires HANDLERS, TICKS, init and the flags
 (a step module exports done() -> true when the players have finished; flags: { <twist/finale flag>: () => bool } for extra flags).
   pipeline/staged.py <model> <run dir with plan.json + sheet.txt> [--only stage,...]     env: PB_* (build-world.sh sets them)
@@ -1149,6 +1151,51 @@ def final():
     log(event="final verify", ok=ok, last=o.strip().split("\n")[-1][:300])
     return ok
 
+SIMPLIFIED = []
+def simplify_step(i):
+    """A step whose stage failed (stability plan, phase 2: a ladder instead of STOP): the bench replaces its mechanic with the
+    simplest one of the same place - players reach the step's site - and the build goes on. The agent's module is kept as
+    evidence; the step is marked "simplified" in the slot's PLAN.json (plancheck then skips its mechanic's own checks) and in
+    <run>/simplified.json (score.sh and coverage.py: verdict PASS-SIMPLIFIED). WF_SIMPLIFY=0 keeps the old STOP."""
+    s = STEPS[i]; label = f"step{i:02d}-{s['id']}"
+    site = PLAN.get("sites", {}).get(s.get("site") or "", {})
+    if s["mechanic"] in ("M4", "M6", "M18") or not site or "x" not in site: return False
+    mod = f"{SC}/step_{s['id']}.js"; old = rd(mod)
+    if old: wr(f"{R}/stages/{label}-simplified-from-step_{s['id']}.js", old)
+    # the module's fixture groups keep empty handlers (its fixtures stay in the world; pressing them does nothing now)
+    groups = set(re.findall(r"HANDLERS\s*\.\s*(\w+)\s*=", old)) | set(re.findall(r"^  (\w+)\s*(?::|\([^)]*\)\s*\{)", old, re.M)) - {"if", "for", "while", "switch", "catch", "return", "function"}
+    st_src = rd(f"{SC}/structures.js") + "".join(rd(f"{SC}/{f}") for f in os.listdir(f"{S}/{SC}") if f == "quests.js" or f.startswith("site_"))
+    groups &= set(re.findall(r"fixture\(\s*[\"'`][\w-]+[\"'`]\s*,\s*[\"'`](\w+)[\"'`]", st_src)) | set(re.findall(r'group:\s*["\'`](\w+)', st_src))
+    r = int(site.get("r", 8)) + 3
+    def write(gs):
+        wr(mod, "\n".join([
+            f"// SIMPLIFIED by the bench: the {s['mechanic']} mechanic of this step did not pass its gate; players now only reach {s['site']}",
+            f"// (the agent's module: stages/{label}-simplified-from-step_{s['id']}.js in the run folder).",
+            'import { step } from "./campaign.js";', 'import { everyone } from "./util.js";',
+            # a pressed fixture of the simplified step answers with a hint, not with silence (lint fails a pressed group with an empty handler)
+            "export const HANDLERS = {};"] + [f'HANDLERS.{g} = (block, player) => {{ try {{ player?.sendMessage("§7Здесь больше ничего не нужно делать - просто дойдите до этого места."); }} catch {{}} }};' for g in sorted(gs)] + ["export const TICKS = [];",
+            f'export function done() {{ return step()?.flag === "{s["flag"]}" && everyone().some((p) => Math.hypot(p.location.x - {site["x"]}, p.location.z - {site["z"]}) <= {r}); }}', ""]))
+    write(groups)
+    # groups no module handles now (the agent's handlers are gone, or it never wrote a module): empty handlers here
+    # (as the final verify sees it: no stubs; a later step's own module, written later, still wins in the wiring)
+    mechanics(stubs=False); f, _ = lint()
+    more = set(re.findall(r'group "(\w+)" has no HANDLERS\.', "\n".join(f)))
+    if more - groups: write(groups | more)
+    frag = f"tools/play/{i:02d}_{s['id']}.sh"
+    if os.path.exists(f"{S}/{frag}"): wr(f"{R}/stages/{label}-simplified-from-{i:02d}_{s['id']}.sh", rd(frag))
+    wr(frag, f"# SIMPLIFIED by the bench: the step is done when players reach {s['site']}\nsite {s['site']}\nsleep 3\n")
+    pj = json.load(open(f"{S}/PLAN.json")); pj["steps"][i]["simplified"] = f"{s['mechanic']} -> reach {s['site']}"
+    json.dump(pj, open(f"{S}/PLAN.json", "w"), ensure_ascii=False, indent=1)
+    t = time.time(); fails = step_gate(i)
+    log(stage=label, event="gate", attempt="simplified", ok=not fails, seconds=round(time.time() - t), fails=[short(f, 500) for f in fails[:8]])
+    if fails:
+        pj["steps"][i].pop("simplified", None); json.dump(pj, open(f"{S}/PLAN.json", "w"), ensure_ascii=False, indent=1)
+        return False
+    SIMPLIFIED.append({"step": s["id"], "mechanic": s["mechanic"], "now": f"reach {s['site']}"})
+    json.dump(SIMPLIFIED, open(f"{R}/simplified.json", "w"), ensure_ascii=False, indent=1)
+    log(event="step simplified, going on", stage=label, mechanic=s["mechanic"], site=s["site"])
+    return True
+
 SNAP = {}
 def main():
     # the world from the template, the plan in the slot
@@ -1166,6 +1213,7 @@ def main():
         if ONLY and name not in ONLY and label not in ONLY: continue
         SNAP.clear(); SNAP.update({f: rd(f) for f in (f"{SC}/story.js",)})
         ok = run_stage(name, i)
+        if not ok and name == "step" and os.environ.get("WF_SIMPLIFY", "1") == "1" and (time.time() - T0) / 60 < LIMIT_MIN: ok = simplify_step(i)
         for f in os.listdir(f"{S}/{SC}"):
             if f in ("map.js", "structures.js", "story.js", "mechanics.js", "quests.js") or f.startswith(("step_", "site_")): shutil.copy(f"{S}/{SC}/{f}", f"{R}/stages/{label}-final-{f}")
         # the playthrough fragments too: a replay of a later stage (pipeline/replay.sh) starts from this stage's whole state

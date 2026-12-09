@@ -26,7 +26,7 @@ case "${1:?run dir | stop | status}" in
   status) for c in $(current); do echo "$c: $(docker inspect -f '{{.State.Status}}' "$c")"; done; [ -n "$(current)" ] || echo "no play server"; exit 0;;
 esac
 R=$(realpath "$1"); T="$R/world.tar.gz"; [ -f "$T" ] || { echo "no $T"; exit 1; }
-grep -q '"PASS"' "$R/score.json" 2>/dev/null || echo "note: this world's verdict is $(python3 -c "import json;print(json.load(open('$R/score.json')).get('verdict'))" 2>/dev/null || echo unknown) (not PASS) - it may not be finishable"
+grep -q '"PASS' "$R/score.json" 2>/dev/null || echo "note: this world's verdict is $(python3 -c "import json;print(json.load(open('$R/score.json')).get('verdict'))" 2>/dev/null || echo unknown) (not PASS) - it may not be finishable"
 avail=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 99999)
 [ "$avail" -lt 1500 ] && [ -z "${FORCE:-}" ] && { echo "only ${avail} MB RAM free - try later, or FORCE=1"; exit 1; }
 ID=$(tar -tzf "$T" | sed -n 's|^addon/\([a-z0-9]*\)_bp/$|\1|p' | head -1); [ -n "$ID" ] || { echo "no addon/<id>_bp in $T"; exit 1; }

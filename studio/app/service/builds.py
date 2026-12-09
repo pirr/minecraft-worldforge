@@ -368,7 +368,7 @@ class BuildsService:
         v = read_verdict(self.ctx.infra.files, os.path.join(self.ctx.settings.runs_dir, job.run_dir))
         if v:
             job.state, job.result = JobState.DONE, v
-            job.message = {"PASS": "мир собран и пройден ботом"}.get(v, f"вердикт {v}")
+            job.message = {"PASS": "мир собран и пройден ботом", "PASS-SIMPLIFIED": "мир собран и пройден ботом (часть шагов упрощена)"}.get(v, f"вердикт {v}")
         else:
             job.state, job.message = JobState.FAILED, "нет score.json: " + (self.jobs.log_tail(job, 2) or "")
 

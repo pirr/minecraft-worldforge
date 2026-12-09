@@ -63,7 +63,7 @@ r = subprocess.run([f"{P}/score.sh", R], env=env, capture_output=True, text=True
 sc = json.load(open(R + "/score.json")); log(event="rescored", verdict=sc.get("verdict"), playthrough=sc.get("checks", {}).get("playthrough"))
 # a fix that made the world worse is not kept: the world before it comes back (2026-12-07 terem: PASS -> BUILDS, 2 of 8
 # playthrough steps). The fixed world stays as *-after-review.* for evidence; no second review of a world that is not kept.
-RANK = ["PASS", "PLAYABLE-UNTESTED", "BUILDS", "BROKEN", "TEMPLATE ONLY", "NOTHING"]  # INFRA: unknown, the fix is not kept
+RANK = ["PASS", "PASS-SIMPLIFIED", "PLAYABLE-UNTESTED", "BUILDS", "BROKEN", "TEMPLATE ONLY", "NOTHING"]  # INFRA: unknown, the fix is not kept
 rank = lambda v: RANK.index(v) if v in RANK else len(RANK)
 before = json.load(open(R + "/score-before-review.json")).get("verdict")
 if rank(sc.get("verdict")) > rank(before):

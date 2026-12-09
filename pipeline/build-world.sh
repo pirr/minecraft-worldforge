@@ -152,12 +152,12 @@ else
 fi
 
 # ── world review: after a PASS, issues go to the stage that owns them (one cycle), then the check again ──
-if [ "${WF_REVIEW:-0}" = 1 ] && grep -q '"verdict": "PASS"' "$R/score.json" 2>/dev/null; then
+if [ "${WF_REVIEW:-0}" = 1 ] && grep -q '"verdict": "PASS' "$R/score.json" 2>/dev/null; then
   mark "reviewer: checking the world"
   python3 "$P/reviewer.py" world "$R" >>"$R/review.log" 2>&1
   [ "${WF_REVIEW_FIX:-1}" = 1 ] && python3 "$P/reviewfix.py" "$WF_MODEL_BUILDER" "$R" >>"$R/review.log" 2>&1
 fi
 v=$(python3 -c "import json; print(json.load(open('$R/score.json')).get('verdict'))" 2>/dev/null || echo "?")
 mark "done: verdict $v - $R"
-[ "${WF_PLAY:-0}" = 1 ] && [ "$v" = PASS ] && "$P/play-world.sh" "$R"
+[ "${WF_PLAY:-0}" = 1 ] && [[ $v == PASS* ]] && "$P/play-world.sh" "$R"
 true

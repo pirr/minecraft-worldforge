@@ -86,8 +86,11 @@ ts = sec("testserver"); infra = bool(cov["pack_created"] and not chk["server_bui
              and not sec("scripts not loaded").strip())  # score.sh saw "[main.js] ran with error": the pack's fault, not the bench's
 cov_n = sum(1 for k, v in cov.items() if v and k != "pack_created")
 playable = bool(cov["pack_created"] and chk["lint_failures"] == 0 and chk["server_built"] and chk["selftest_ok"])
+# steps the staged bench simplified (staged.py simplify_step): a PASS with them is PASS-SIMPLIFIED
+_simp = os.path.join(os.path.dirname(os.path.abspath(review)), "simplified.json")
+chk["simplified_steps"] = [x["step"] + " (" + x["mechanic"] + " -> " + x["now"] + ")" for x in json.load(open(_simp))] if os.path.exists(_simp) else []
 verdict = ("TEMPLATE ONLY" if cov["pack_created"] and {"story.js", "structures.js", "mechanics.js"} <= set(untouched) else
-           "PASS" if playable and chk["playthrough_ok"] else
+           ("PASS-SIMPLIFIED" if chk["simplified_steps"] else "PASS") if playable and chk["playthrough_ok"] else
            "PLAYABLE-UNTESTED" if playable else
            "BUILDS" if chk["server_built"] else
            "INFRA" if infra else  # the test server failed for a reason other than the pack (scripts load): rescore, it says nothing about the model

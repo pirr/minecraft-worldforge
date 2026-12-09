@@ -27,7 +27,7 @@ import wfenv  # noqa: E402
 COLUMNS = ["run", "date", "harness", "code", "experiment", "provider", "model", "quant", "thinking", "builder", "review", "prompts",
            "sheet", "verdict", "wall_min", "total_min", "timeout", "tok_per_s", "turns", "ctx_peak", "selftest",
            "playthrough", "clean", "note"]
-ORDER = ["PASS", "PLAYABLE-UNTESTED", "BUILDS", "BROKEN", "TEMPLATE ONLY", "NOTHING", "PLAN-FAIL"]
+ORDER = ["PASS", "PASS-SIMPLIFIED", "PLAYABLE-UNTESTED", "BUILDS", "BROKEN", "TEMPLATE ONLY", "NOTHING", "PLAN-FAIL"]
 
 
 def load(path):

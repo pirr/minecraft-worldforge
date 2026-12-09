@@ -13,7 +13,14 @@ export function checkPlan(pack, root, ctx, { fail, warn, ok }, helpers) {
   const { geo, st, story, rec } = ctx;
   const { nearReach, reachable, setsFlag, mechSrc } = helpers;
   let n = 0;
-  const F = (item, m) => (n++, fail(`plan ${item}: ${m}`));
+  // a step the staged bench simplified (its mechanic failed; players now reach its place - PLAN.json "simplified"): its
+  // mechanic's own checks are notes, the step itself (story step, flag set) is still checked
+  const simp = new Set((P.steps ?? []).filter((s) => s.simplified).map((s) => s.id));
+  const F = (item, m) => {
+    const sid = /^step (\w+)/.exec(item)?.[1];
+    if (sid && simp.has(sid) && !/no story step|no talk step|no fight step|nothing in mechanics\.js sets flag/.test(m)) return console.log(`note plan ${item} (simplified by the bench): ${m}`);
+    n++; fail(`plan ${item}: ${m}`);
+  };
   const steps = story.CHAPTERS.flatMap((ch, ci) => ch.steps.map((s, si) => ({ ...s, key: `${ci}.${si}`, idx: steps0(ci, si) })));
   function steps0(ci, si) { return story.CHAPTERS.slice(0, ci).reduce((a, c) => a + c.steps.length, 0) + si; }
   const bare = (b) => String(b ?? "").replace(/^minecraft:/, "");
