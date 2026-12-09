@@ -305,11 +305,13 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
     // 3 south: z-1, 4 west: x+1, 5 east: x-1); with nothing there BDS drops it silently (measured 2026-12-09 on 1.26.70: in air
     // "Block placed" but the cell stays air; on the ground with facing 1 or on a wall it stays). koschei: a glow_frame 1 above
     // the ground with no facing failed the step-0 selftest twice as "minecraft:air ... (want glow_frame)".
-    if (/(^|:)(glow_)?frame$/.test(f.block) && inLand(f.x, f.z)) {
+    // a button the same way (2026-12-09 koschei rerun: a stone_button with facing_direction 0 - under the block above - with air
+    // above it; the step-0 selftest found air)
+    if (/(^|:)((glow_)?frame|\w+_button)$/.test(f.block) && inLand(f.x, f.z)) {
       const fd = f.states?.facing_direction ?? 0;
       const back = [[0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]][fd] ?? [0, 1, 0];
       const [bx, by, bz] = [f.x + back[0], f.y + back[1], f.z + back[2]];
-      if (!solidAt(bx, by, bz)) E(`${w}: ${bare(f.block)} with facing_direction ${fd}${f.states?.facing_direction === undefined ? " (none given: 0, hanging under the block above)" : ""} hangs on ${bx} ${by} ${bz}, which is not solid - the frame is not placed at all. Lay it on the ground (dy 0, states { facing_direction: 1 }) or put it on a wall's face (2-5: north, south, west, east of the wall block)`);
+      if (!solidAt(bx, by, bz)) E(`${w}: ${bare(f.block)} with facing_direction ${fd}${f.states?.facing_direction === undefined ? " (none given: 0, hanging under the block above)" : ""} hangs on ${bx} ${by} ${bz}, which is not solid - it is not placed at all. Put it on the ground (dy 0, states { facing_direction: 1 }) or on a wall's face (2-5: north, south, west, east of the wall block)`);
     }
     if (!inLand(f.x, f.z)) {}
     else if (/pressure_plate|_button|lever|carpet/.test(f.block) && (f.states?.facing_direction ?? 1) === 1 && !solidAt(f.x, f.y - 1, f.z)) W(`${w}: nothing solid under it at y ${f.y - 1} - it will drop or float (ground is y ${geo.ground(f.x, f.z)})`);
