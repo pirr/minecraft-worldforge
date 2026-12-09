@@ -332,6 +332,8 @@ export function setFlag(id) {
 // sidebar and in the action bar, which are rewritten every second, so a mechanic must never write
 // the action bar itself.
 const flagProgress = {};
+/** The progress text a step module set for a flag (setFlagProgress), for the debug status line. */
+export const flagProgressOf = (id) => flagProgress[id];
 export function setFlagProgress(id, text) {
   flagProgress[id] = text;
   hudDirty = true;

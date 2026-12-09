@@ -21,7 +21,7 @@ export async function runDebug(msg, who) {
       case "state":
         return log(`state: ${C.debugState()}`);
       case "step":
-        return log(`step ${C.stepKey()}: ${C.step()?.short ?? "(none)"} | unlocked ${C.state().unlocked} | done ${C.state().done} | flags ${Object.keys(C.state().flags).join(",")} | fights ${Object.keys(C.state().fights).join(",")}`);
+        return log(`step ${C.stepKey()}: ${C.step()?.short ?? "(none)"}${C.step()?.flag && C.flagProgressOf?.(C.step().flag) ? ` | progress "${C.flagProgressOf(C.step().flag)}"` : ""} | camps unlocked ${C.state().unlocked} | done ${C.state().done} | flags ${Object.keys(C.state().flags).join(",")} | fights ${Object.keys(C.state().fights).join(",")}`);
       case "selftest":
         return await selfTest();
       case "map":
