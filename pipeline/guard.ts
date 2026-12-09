@@ -103,7 +103,20 @@ export function dropOldThinking<T extends { role?: string; content?: unknown }>(
   return messages;
 }
 
+const CMD_MEM_GB = Number(process.env.WF_CMD_MEM_GB ?? 4);
+const CMD_SECONDS = Number(process.env.WF_CMD_SECONDS ?? 600); // when the agent gives no timeout
+const CMD_SECONDS_MAX = Number(process.env.WF_CMD_SECONDS_MAX ?? 1800); // a longer one it gives is cut to this
+const CAP_HIT = /MemoryError|Cannot allocate memory|out of memory|bad_alloc|heap out of memory|timed out|timeout:\d+/i;
+const CAP_WHY = `\n[worldforge guard] each command is capped at ${CMD_MEM_GB} GB of memory and ${CMD_SECONDS} s (${CMD_SECONDS_MAX} s with an explicit timeout). If this was your own probe script: a search over the map with no bound (a BFS from a centre over open ground) never ends - bound it by a radius and stop at the first cell outside; for arenas, barriers and who can walk where, read the lint line first - it names the cell and the block (node tools/worldkit/lint.mjs).`;
+
 export default function (pi: ExtensionAPI) {
+  pi.on("tool_result", async (event) => {
+    if (event.toolName !== "bash") return;
+    const text = (event.content ?? []).map((c: { type?: string; text?: string }) => (c?.type === "text" ? c.text ?? "" : "")).join("\n");
+    if (!CAP_HIT.test(text)) return;
+    if (LOG) appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), event: "command cap hit", input: event.input }) + "\n");
+    return { content: [...(event.content ?? []), { type: "text", text: CAP_WHY }] };
+  });
   if (KEEP_THINKING >= 0)
     pi.on("context", async (event) => {
       const chars = (ms: { content?: unknown }[]) => JSON.stringify(ms.map((m) => (Array.isArray(m.content) ? m.content.filter((c) => c?.type === "thinking") : []))).length;
@@ -132,6 +145,14 @@ export default function (pi: ExtensionAPI) {
       if (!inside(p)) reason = `read only inside ${ROOT} or /tmp`;
       else if (NO_ENGINE && ENGINE_PATH.test(p)) reason = ENGINE_WHY;
       else if (NO_ENGINE && CHECK_PATH.test(p)) reason = CHECK_WHY;
+    }
+    if (!reason && isToolCallEventType("bash", event)) {
+      // each command gets a memory and a time cap (2026-12-09 wordless morozko: a probe BFS from the arena's centre with no
+      // bound ran 16 min and took 12.6 GB + 6.8 GB of swap - the machine nearly ran out). ulimit -d (data), not -v: node,
+      // go (docker) and java reserve address space they never use; both let lint.mjs run and stop a runaway python
+      const inp = event.input as { command: string; timeout?: number };
+      inp.command = `ulimit -d ${CMD_MEM_GB * 1048576} 2>/dev/null\n${inp.command}`;
+      inp.timeout = Math.min(Number.isFinite(inp.timeout) && inp.timeout! > 0 ? inp.timeout! : CMD_SECONDS, CMD_SECONDS_MAX);
     }
     if (!reason) return;
     if (LOG) appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), tool: event.toolName, input: event.input, reason }) + "\n");
