@@ -920,9 +920,18 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       // the stubs of two other steps in step_logs.js), else the step whose id or flag is the group's name
       const groupStep = (g) => {
         const i = PLAN.steps.findIndex((ps) => new RegExp(`HANDLERS\\s*\\.\\s*${g}\\b(?!\\s*=\\s*\\([^)]*\\)\\s*=>\\s*\\{\\s*\\})|^\\s*${g}\\s*(?::(?!\\s*\\([^)]*\\)\\s*=>\\s*\\{\\s*\\})|\\()`, "m").test(src[`step_${ps.id}.js`] ?? ""));
-        return i >= 0 ? i : PLAN.steps.findIndex((ps) => ps.id === g || ps.flag === g);
+        if (i >= 0) return i;
+        const j = PLAN.steps.findIndex((ps) => ps.id === g || ps.flag === g);
+        if (j >= 0) return j;
+        // before the step code exists (the quests stage): a group named like a word of the step's id or a key of its details
+        // (lamps -> copper_lamps, pots -> details.pots) - the earliest such step (2026-12-09 koschei: the lamps stood behind the
+        // tower door their own step opens; only step 4 saw it, after an hour of building)
+        const sing = (w) => w.replace(/s$/, "");
+        return PLAN.steps.findIndex((ps) => String(ps.id).split("_").some((w) => sing(w) === sing(g)) || Object.keys(ps.details ?? {}).some((k) => sing(k) === sing(g)));
       };
       for (const f of fixtures) {
+        // things players press or stand on; targets and pots are shot from afar (2026-12-09: bremen's wall target stands behind
+        // the wall its own shot opens, by design) - their check is the selftest's line of sight
         if (!/lever|_button|pressure_plate/.test(f.block ?? "")) continue;
         const si = groupStep(f.group);
         if (si < 0) continue;
@@ -940,6 +949,23 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
           const W3 = walker3D(li, (b) => b.closed === false || (b.openFlag && before.has(b.openFlag)), `reach${si}`);
           const s3 = W3.spots(st0[0], st0[1], g.at(...st0).h + 1)[0];
           if (s3 !== undefined && W3.flood3([st0[0], s3, st0[1]], (x, y, z) => Math.max(Math.abs(x - f.x), Math.abs(z - f.z)) <= 2 && Math.abs(y - f.y) <= 3).end) continue;
+        }
+        // the general rule: a step's own things never stand behind the barrier that step opens - players could never get to them
+        if (!r.end) {
+          const own = new Set(order[si] ?? []);
+          const mine = Object.entries(barriers).filter(([, b]) => b.openFlag && own.has(b.openFlag) && !before.has(b.openFlag));
+          if (mine.length) {
+            const open2 = (b) => b.closed === false || (b.openFlag && (before.has(b.openFlag) || own.has(b.openFlag)));
+            const g2 = gridOf(li, open2, `reach${si}own`);
+            const st2 = nearCell(g2, start0.x, start0.z);
+            const near2 = (x, z) => Math.max(Math.abs(x - f.x), Math.abs(z - f.z)) <= 2;
+            const by2D = st2 && flood(g2, st2, () => true, near2).end;
+            const by3D = () => { const W3 = walker3D(li, open2, `reach${si}own`), s3 = st2 && W3.spots(st2[0], st2[1], g2.at(...st2).h + 1)[0]; return s3 !== undefined && s3 !== null && W3.flood3([st2[0], s3, st2[1]], (x, y, z) => near2(x, z) && Math.abs(y - f.y) <= 3).end; };
+            if (by2D || by3D()) {
+              E(`structures.js fixture ${f.id} (group ${f.group}, step ${PLAN.steps[si].id}): it stands behind ${mine.map(([id, b]) => `barrier ${id} (openFlag ${b.openFlag})`).join(", ")}, which this same step opens - players can never get to it. Put it on the camp side of the barrier (where players stand before the step is done)`);
+              continue;
+            }
+          }
         }
         if (!r.end) E(`structures.js fixture ${f.id}: players can't walk to it from the camp when step ${PLAN.steps[si].id} starts (barriers open then: ${[...before].join(", ") || "none"})${whyStuck(g, r.seen, f.x, f.z, (b) => b.closed === false || (b.openFlag && before.has(b.openFlag)))} - it stands behind a wall or a closed barrier; the bot's teleport hides this. Put it on the players' side of what it opens`);
       }

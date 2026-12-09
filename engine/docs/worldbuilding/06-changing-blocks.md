@@ -46,6 +46,11 @@ Rules:
    between two walls, in a gorge or on a bridge — never in an open field, where players walk
    around it. lint walks around every barrier with `openFlag` (or a step's `barrier`) on the map
    and the structures, and fails when it can.
+1. What a step's players press or stand on (its levers, buttons, plates) stands on the **camp
+   side** of the barrier that step opens: lamps inside the tower whose door the lamps open can
+   never be lit. lint fails it ("which this same step opens") from the quests stage on; a group
+   belongs to the step whose `step_<id>.js` handles it, else to the step whose id, flag, a word of
+   its id or a key of its plan details is the group's name (`lamps` -> `copper_lamps`).
 1. A box covers the **whole** opening: from the ground at its own x and z (`siteY`, `ground`) up
    to the top of the doorway. Too low digs a pit when opened; too high leaves a gap below.
 2. `onlyAir: true` for walls that may overlap terrain or trees: closing fills only air, opening
