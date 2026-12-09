@@ -6,4 +6,6 @@
 export const NPC_POS = {};
 export const CAMP_POS = {};
 export const WALLS = [];
+// POOLS: [{ step: "ci.si", at, box: [x0, z0, x1, z1], top, keep: ["x z"...], rim: ["x z"...] }] - water under M11 stones
 export const SUPPORTS = [];
+export const POOLS = [];

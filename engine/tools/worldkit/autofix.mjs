@@ -14,6 +14,9 @@
 //   hanging fixtures "structures.js fixture F: <button/frame> with facing_direction D ... hangs on X Y Z, which is not solid": with
 //                    D 0 (under the block above) and solid ground under it -> facing 1 (on the ground); else a stone at X Y Z to
 //                    hang on -> fixes.js SUPPORTS. Kept only when lint gets better (a block that closes a way is taken back)
+//   M11 stones       "story.js step C.S (...): a fall from the stepping stones costs nothing ... [pool: ...]" (a QUALITY line):
+//                    a pond 2 deep under the course -> fixes.js POOLS. Kept only when that line is gone and lint has no more
+//                    failures than before
 // Then lint runs again (at most 3 rounds: a moved NPC can uncover the next problem).
 import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdtempSync, readdirSync, copyFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,7 +30,7 @@ const pack = args[0] && resolve(args[0]);
 if (!pack || !existsSync(join(pack, "manifest.json"))) { console.error("usage: node tools/worldkit/autofix.mjs addon/<id>_bp [--playthrough <file>] [--only npc,playthrough,walls] [--dry]"); process.exit(2); }
 const opt = (k) => { const i = args.indexOf(k); return i > 0 ? args[i + 1] : undefined; };
 const DRY = args.includes("--dry");
-const ONLY = opt("--only") ? new Set(opt("--only").split(",")) : null;   // kinds: npc, playthrough, walls, supports
+const ONLY = opt("--only") ? new Set(opt("--only").split(",")) : null;   // kinds: npc, playthrough, walls, supports, pools
 const id = basename(pack).replace(/_bp$/, "");
 const ROOT = resolve(HERE, "../..");
 const PT = resolve(opt("--playthrough") ?? join(ROOT, `tools/${id}-playthrough.sh`));
@@ -45,12 +48,14 @@ function readFixes() {
   let W = []; try { W = walls ? JSON.parse(walls[1]) : []; } catch {}
   const sup = /export const SUPPORTS = (\[.*\]);/.exec(t);
   let SP = []; try { SP = sup ? JSON.parse(sup[1]) : []; } catch {}
-  return { NPC_POS: get("NPC_POS"), CAMP_POS: get("CAMP_POS"), WALLS: W, SUPPORTS: SP };
+  const po = /export const POOLS = (\[.*\]);/.exec(t);
+  let PO = []; try { PO = po ? JSON.parse(po[1]) : []; } catch {}
+  return { NPC_POS: get("NPC_POS"), CAMP_POS: get("CAMP_POS"), WALLS: W, SUPPORTS: SP, POOLS: PO };
 }
 function writeFixes(f) {
   const t = existsSync(FIXES) ? readFileSync(FIXES, "utf8") : "";
   const head = t.split("\n").filter((l) => l.startsWith("//")).join("\n") || "// Repairs made by the bench (tools/worldkit/autofix.mjs), not by hand: data only, repairs.js applies them.";
-  writeFileSync(FIXES, `${head}\nexport const NPC_POS = ${JSON.stringify(f.NPC_POS)};\nexport const CAMP_POS = ${JSON.stringify(f.CAMP_POS)};\nexport const WALLS = ${JSON.stringify(f.WALLS ?? [])};\nexport const SUPPORTS = ${JSON.stringify(f.SUPPORTS ?? [])};\n`);
+  writeFileSync(FIXES, `${head}\nexport const NPC_POS = ${JSON.stringify(f.NPC_POS)};\nexport const CAMP_POS = ${JSON.stringify(f.CAMP_POS)};\nexport const WALLS = ${JSON.stringify(f.WALLS ?? [])};\nexport const SUPPORTS = ${JSON.stringify(f.SUPPORTS ?? [])};\nexport const POOLS = ${JSON.stringify(f.POOLS ?? [])};\n`);
 }
 
 const fixed = [];
@@ -158,6 +163,37 @@ async function supports(out) {
   for (const r of added) note("support", `fixture ${r.fixture}`, `${r.block} hangs on air`, r.facing !== undefined ? `facing_direction ${r.facing} (on the ground)` : `stone at ${r.at.join(" ")}`);
   return o2;
 }
+// M11 stones over dry ground: a pond under them (the pool data comes with the lint line)
+async function pools(out) {
+  if ((ONLY && !ONLY.has("pools")) || DRY) return out;
+  const ms = [...out.matchAll(/^(?:FAIL|QUALITY) story\.js step (\d+\.\d+) \(.*?: a fall from the stepping stones costs nothing.*\[pool: (-?\d+) (-?\d+) (-?\d+) (-?\d+), water top y (-?\d+); keep: ([^;\]]*)(?:; rim: ([^\]]*))?\]/gm)];
+  if (!ms.length) return out;
+  const f = readFixes(), keep = JSON.stringify(f), added = [], story = await storyOf();
+  for (const m of ms) {
+    const [ci, si] = m[1].split(".").map(Number), at = story?.CHAPTERS?.[ci]?.steps?.[si]?.at;
+    if (!Array.isArray(at) || f.POOLS.some((p) => p.step === m[1])) continue;
+    const list = (t) => (t ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+    const p = { step: m[1], at: [at[0], at[1]], box: [+m[2], +m[3], +m[4], +m[5]], top: +m[6], keep: list(m[7]), rim: list(m[8]) };
+    f.POOLS.push(p); added.push(p);
+  }
+  if (!added.length) return out;
+  writeFixes(f);
+  let o2 = lint();
+  const still = (p) => new RegExp(`^(FAIL|QUALITY) story\\.js step ${p.step.replace(".", "\\.")} .*costs nothing`, "m").test(o2);
+  const bad = added.filter(still);
+  if (bad.length) { f.POOLS = f.POOLS.filter((p) => !bad.includes(p)); writeFixes(f); o2 = lint(); }
+  if (bad.length === added.length || failures(o2) > failures(out)) { writeFixes(JSON.parse(keep)); return out; }
+  for (const p of added.filter((p) => !bad.includes(p))) note("pool", `step ${p.step}`, "stones over dry ground", `water 2 deep in ${p.box.join(" ")}, top y ${p.top}`);
+  return o2;
+}
+async function storyOf() {
+  const tmp = mkdtempSync(join(tmpdir(), "autofix-"));
+  try {
+    for (const f of readdirSync(join(pack, "scripts"))) if (f.endsWith(".js")) copyFileSync(join(pack, "scripts", f), join(tmp, f));
+    writeFileSync(join(tmp, "package.json"), '{"type":"module"}');
+    return await import(join(tmp, "story.js"));
+  } catch { return null; } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
 async function fixtures() {
   const tmp = mkdtempSync(join(tmpdir(), "autofix-"));
   try {
@@ -172,6 +208,7 @@ const before = (out.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? "?";
 for (let r = 0; r < 3 && !DRY; r++) { if (!round(out)) break; out = lint(); }
 out = await walls(out);
 out = await supports(out);
+out = await pools(out);
 if (DRY) round(out);
 const left = (out.match(/^(\d+) failure\(s\)/m) ?? [])[1] ?? "?";
 console.log(`autofix: ${fixed.length} fix(es)${DRY ? " (dry run, nothing written)" : ""}; lint: ${before} -> ${left} failure(s)`);

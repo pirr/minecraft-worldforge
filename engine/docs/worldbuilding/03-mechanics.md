@@ -329,7 +329,8 @@ Make the water a site with `base` below the land, or a land with `water` (04), s
 the map agree. lint v3.3 finds the stones (3+ blocks over water or a drop) near the step's `at`
 and fails when the ground between them is dry and leads back up to the banks (a fall costs
 nothing: stones on a meadow, a shallow trench with a ramp). It warns when a swimmer reaches the
-far end, and when the text calls the stones the only way but the land goes round them. Test: `stand` on each checkpoint (the bot cannot jump; geocheck and `col` prove the
+far end, and when the text calls the stones the only way but the land goes round them. Stones over dry ground get a pond
+under them from the bench (autofix.mjs, fixes.js POOLS) - better to build the water yourself where the course should be. Test: `stand` on each checkpoint (the bot cannot jump; geocheck and `col` prove the
 gaps are 1–2 blocks).
 
 ### M12 Sneak past the sleeping guardian ★★

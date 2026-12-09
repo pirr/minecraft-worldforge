@@ -1371,8 +1371,21 @@ export async function checkContent(pack, refDir, { fail, warn, ok, inspect }) {
       const level = (x, z, c) => c.h >= bankH - 1 && Math.min(...stones.map(([sx, sz]) => Math.abs(sx - x) + Math.abs(sz - z))) >= 1;
       for (const s0 of gaps.slice(0, 40)) {
         const r = flood(g, s0, (x, z, c) => notStone(x, z) && !c.wet, (x, z) => level(x, z, g.at(x, z)));
-        if (level(...s0, g.at(...s0)) || r.end)
-          return E(`${w}: a fall from the stepping stones costs nothing - the ground under them (${s0.join(" ")}) is dry and players walk on${r.end ? ` (back up at ${r.end.join(" ")})` : ""}. M11 needs the stones over water or over a pit 2+ deep that has no way out (03 M11)`);
+        if (level(...s0, g.at(...s0)) || r.end) {
+          // the pond autofix.mjs can put under the course (fixes.js POOLS): the stones' rectangle (2 wider across), water 2 deep
+          // with its top 1 under the lowest stone; the columns of the stones and of other built blocks stay; earth rims the
+          // water where the ground next to it is lower
+          const cr = stones.map((p) => p[1 - ax]), A = [lo, hi], C = [Math.min(...cr) - 2, Math.max(...cr) + 2];
+          const [x0, x1, z0, z1] = ax === 0 ? [...A, ...C] : [...C, ...A], top = stoneH - 1;
+          const keep = [], rim = [];
+          for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const c = g.at(x, z); if (!c || isStone.has(`${x},${z}`) || c.built) keep.push(`${x} ${z}`); }
+          for (let x = x0 - 1; x <= x1 + 1; x++) for (let z = z0 - 1; z <= z1 + 1; z++) {
+            if (x >= x0 && x <= x1 && z >= z0 && z <= z1) continue;
+            const c = g.at(x, z); if (c && !c.wet && c.h < top) rim.push(`${x} ${z}`);
+          }
+          const pool = keep.length > (x1 - x0 + 1) * (z1 - z0 + 1) / 2 ? "" : ` [pool: ${x0} ${z0} ${x1} ${z1}, water top y ${top}; keep: ${keep.join(", ")}${rim.length ? `; rim: ${rim.join(", ")}` : ""}]`;
+          return E(`${w}: a fall from the stepping stones costs nothing - the ground under them (${s0.join(" ")}) is dry and players walk on${r.end ? ` (back up at ${r.end.join(" ")})` : ""}. M11 needs the stones over water or over a pit 2+ deep that has no way out (03 M11)${pool}`);
+        }
       }
       // 2. a swimmer who falls in should not reach the far end of the course
       const wet = around(1, (c) => c.wet);
