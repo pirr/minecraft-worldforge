@@ -127,7 +127,18 @@ arrow() {
   if [ "$d" -lt 8 ]; then
     FAILS=$((FAILS + 1)); echo "FAIL arrow at $1 $2 $3: the bot stands $d blocks from the target - a player shoots from 8+ blocks (walk to the shore first)"; return
   fi
-  echo "== arrow at $1 $2 $3 (bot $d blocks away)"; mcq kill @e[type=arrow]; mcq summon arrow "$(mid "$1")" "$(($2 + 28))" "$(mid "$3")"; sleep 4
+  # the arrow falls on the target from above: under a roof (a pot inside a hollow or a house) it would hit the roof
+  # (2026-12-09 wordless koschei: five arrows at five pots inside the hollow, none counted, nothing said why). Drop it from
+  # just under the first block over the target.
+  local top roof
+  top=$(($2 + 28))
+  local colq; colq=$(dbgq -w 15 col "$1" "$3" 2>/dev/null | grep "col $1 $3:" | tail -1)
+  roof=$(tr ' ' '\n' <<<"$colq" | awk -F: -v y="$2" '$1 ~ /^-?[0-9]+$/ && $1 + 0 > y + 0 && $1 + 0 <= y + 28 && $2 !~ /^(air|light_block|structure_void|decorated_pot|target)$/ { print $1; exit }')
+  if [ -n "$roof" ]; then
+    if [ "$roof" -le $(($2 + 1)) ]; then echo "FAIL arrow at $1 $2 $3: $(tr ' ' '\n' <<<"$colq" | grep "^$roof:") lies right on the target - no arrow reaches it from above or the side; leave 2 free blocks over a pot or target"; FAILS=$((FAILS + 1)); return; fi
+    top=$((roof - 1)); echo "   (a roof at y $roof over the target: the arrow drops from y $top)"
+  fi
+  echo "== arrow at $1 $2 $3 (bot $d blocks away)"; mcq kill @e[type=arrow]; mcq summon arrow "$(mid "$1")" "$top" "$(mid "$3")"; sleep 4
 }
 winfight() {
   local before now
