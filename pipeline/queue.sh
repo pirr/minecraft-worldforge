@@ -73,6 +73,8 @@ for q in "$WF_HOME/jobs/queue.next" ${SJ:+"$SJ/queue.next"}; do [ -f "$q" ] && s
 LOG=$WF_LOGS/queue-$EXP.log; ok=0; fail=0
 for j in "${JOBS[@]}"; do
   IFS=$'\t' read -r n env sheet id name pfx <<<"$j"
+  # WF_QUEUE_FROM=n: start at build n (a queue stopped by hand to fix the bench goes on where it was, not from build 1)
+  if [ "$n" -lt "${WF_QUEUE_FROM:-1}" ]; then echo "== $(date '+%F %T') [$EXP $n/${#JOBS[@]}] $id: skipped (WF_QUEUE_FROM=$WF_QUEUE_FROM)" | tee -a "$LOG"; continue; fi
   echo "== $(date '+%F %T') [$EXP $n/${#JOBS[@]}] $id  $env" | tee -a "$LOG"
   # values derived from others by lib/env.sh are dropped, so the build derives them again from this line's settings
   # (a plan that changes WF_MODEL_PLANNER also changes the reviewer; WF_TEST_PORT also the port the tools use)
